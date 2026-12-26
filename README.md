@@ -7,6 +7,12 @@ Mod Brawl Stars renomme en **Velocity Brawl** (filigrane `t.me/velocitybrawl`).
 - `velocity-brawl-signed.apk` : APK qui marche, avec le renommage Velocity Brawl, sans Anode.
 - Le choix Anode dans l'ecran Auto Dodge est en preparation. L'APK `anode2` n'affichait pas le menu du mod. Retour a l'APK qui marche.
 
+
+## Mise a jour auto-dodge v2 (26/12/2026)
+
+- `anode-autododge/patch_autododge_v2.py` ameliore le choix de direction (36 directions toujours testees, angles autour des projectiles, murs et bords verifies sur tout le trajet). Voir `anode-autododge/AUTODODGE_V2.md`.
+- APK construit : `velocity-brawl-dodge2-signed.apk` (meme signature, s'installe par-dessus).
+
 ## Contenu du depot
 
 - `anode-autododge/rebrand_safe.py` : renomme le script du mod (Tale Crackea -> Velocity Brawl).
