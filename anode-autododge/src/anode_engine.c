@@ -19,7 +19,7 @@
 #define CTX_SIZE 0x120
 #define SCRATCH_SIZE 0x101000
 #define WORK_BUF_SIZE 880000
-#define OUT_BUF_SIZE 0x170
+#define OUT_BUF_SIZE 0x200 // kfn_038 ecrit jusqu'a 0x70 + 288 = 0x1F0 (route complete)
 #define DIR_TABLE_SIZE 576 + 8 * 2 * 8
 
 struct anode_engine

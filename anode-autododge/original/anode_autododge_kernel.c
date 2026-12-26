@@ -1512,7 +1512,7 @@ int64_t kfn_042(
         double hit_tick = *(double *)((uint8_t *)stage1_out + 0x28);
         if (hit_tick == no_hit_val && has_manual)
         {
-            memcpy(out_buf, stage1_out, 0x170);
+            memcpy(out_buf, stage1_out, 0x1F0);
             return 0;
         }
     }
@@ -1646,11 +1646,11 @@ int64_t kfn_042(
 
     if (stage2_out[0] != 0)
     {
-        memcpy(out_buf, stage2_out, 0x170);
+        memcpy(out_buf, stage2_out, 0x1F0);
     }
     else if (stage1_out[0] != 0)
     {
-        memcpy(out_buf, stage1_out, 0x170);
+        memcpy(out_buf, stage1_out, 0x1F0);
     }
 
     return 0;
