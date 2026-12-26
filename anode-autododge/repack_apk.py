@@ -9,6 +9,7 @@ import sys
 import zipfile
 
 src, js_path, so_path, dst = sys.argv[1:5]
+SLIM = os.environ.get("SLIM", "") == "1"
 SIG_RE = re.compile(r"^META-INF/([^/]+\.(SF|RSA|DSA|EC)|MANIFEST\.MF)$", re.I)
 JS_ENTRY = "lib/arm64-v8a/libflint.js.so"
 SO_ENTRY = "lib/arm64-v8a/libanode_autododge.so"
@@ -43,12 +44,14 @@ for info in zin.infolist():
         continue
     ni = clone_info(info)
     if name == JS_ENTRY:
-        ni.compress_type = zipfile.ZIP_STORED
+        ni.compress_type = zipfile.ZIP_DEFLATED if SLIM else zipfile.ZIP_STORED
         zout.writestr(ni, js_data)
         count += 1
         continue
     if name == SO_ENTRY:
         continue
+    if SLIM and (name.startswith("lib/") or re.match(r"classes\d*\.dex$", name)):
+        ni.compress_type = zipfile.ZIP_DEFLATED
     with zin.open(info) as fi, zout.open(ni, "w", force_zip64=True) as fo:
         shutil.copyfileobj(fi, fo, 4 * 1024 * 1024)
     count += 1
