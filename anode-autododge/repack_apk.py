@@ -15,8 +15,10 @@ SO_ENTRY = "lib/arm64-v8a/libanode_autododge.so"
 
 with open(js_path, "rb") as f:
     js_data = f.read()
-with open(so_path, "rb") as f:
-    so_data = f.read()
+so_data = None
+if so_path != "-":
+    with open(so_path, "rb") as f:
+        so_data = f.read()
 
 if os.path.exists(dst):
     os.remove(dst)
@@ -51,13 +53,14 @@ for info in zin.infolist():
         shutil.copyfileobj(fi, fo, 4 * 1024 * 1024)
     count += 1
 
-# ajoute la lib Anode
-ni = zipfile.ZipInfo(SO_ENTRY, (2026, 12, 25, 12, 0, 0))
-ni.compress_type = zipfile.ZIP_STORED
-ni.external_attr = 0o100644 << 16
-ni.create_system = 3
-zout.writestr(ni, so_data)
-count += 1
+# ajoute la lib Anode (si fournie)
+if so_data is not None:
+    ni = zipfile.ZipInfo(SO_ENTRY, (2026, 12, 25, 12, 0, 0))
+    ni.compress_type = zipfile.ZIP_STORED
+    ni.external_attr = 0o100644 << 16
+    ni.create_system = 3
+    zout.writestr(ni, so_data)
+    count += 1
 
 zin.close()
 zout.close()
