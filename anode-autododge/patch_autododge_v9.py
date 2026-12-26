@@ -8,6 +8,7 @@ SRC = sys.argv[1] if len(sys.argv) > 1 else r"build\libflint_v8.js"
 DST = sys.argv[2] if len(sys.argv) > 2 else r"build\libflint_v9.js"
 DEF = sys.argv[3] if len(sys.argv) > 3 else "velocity"
 assert DEF in ("velocity", "anode")
+MODE = sys.argv[4] if len(sys.argv) > 4 else "full"  # full = tous les reglages ; minimal = mode Anode (bouton seul)
 js = open(SRC, "r", encoding="utf-8", errors="surrogateescape", newline="").read()
 EOL = "\r\n" if "\r\n" in js else "\n"
 def norm(s): return s.replace("\r\n", "\n").replace("\n", EOL).replace("__ENG_DEF__", DEF)
@@ -88,6 +89,17 @@ rep("""            s0 = s0(s1, s2, s3, s4, s5, s6, s7, s8, 20);
           s2 = l0;
           s3 = _c1119;
           s3 = new s3(744, 64, 1);""", "boutons Dodge Anode/Velocity")
+
+# 3b. mode minimal (version Anode) : on retire les reglages de l'auto-dodge du menu
+if MODE == "minimal":
+    rep("""          s4 = ["alwaysDodge", s5];
+          s0 = [s0, s1, s2, s3, s4];
+          s1 = s0.forEach;""", """          s4 = ["alwaysDodge", s5];
+          s0 = [s0];
+          s1 = s0.forEach;""", "menu minimal : cases reglages")
+    rep("""          s1 = Object.entries;
+          s0 = s1.call(s0, vr_169);""", """          s1 = Object.entries;
+          s0 = [];""", "menu minimal : curseurs")
 
 # 4. branche Anode dans le calcul de direction (repli sur le dodge maison si Anode ne repond pas)
 rep("""              picked = l_1_25._c3049(ownPos, ownSpd, ownRad);""",
@@ -304,4 +316,4 @@ function __ANODE_PICK(state, cfgHolder, scanMod, ownPos, ownSpd, ownRad, cfg) {
 js = js + norm(RUNTIME)
 with open(DST, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
     f.write(js)
-print("OK ->", DST, len(js), "chars, defaut =", DEF)
+print("OK ->", DST, len(js), "chars, defaut =", DEF, "mode =", MODE)
