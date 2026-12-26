@@ -39,8 +39,8 @@ rm -f build/v3-unsigned.apk build/v3-aligned.apk "$OUT" "$OUT.idsig"
 
 SLIM=1 python repack_apk.py "$IN" build/libflint_v3.js "-" build/v3-unsigned.apk >> "$LOG" 2>&1
 say "repack exit=$?"
-say ("unsigned size=" + $(stat -c %s build/v3-unsigned.apk))
-say ("base size=" + $(stat -c %s "$IN"))
+say "unsigned size=$(stat -c %s build/v3-unsigned.apk)"
+say "base size=$(stat -c %s "$IN")"
 
 "$T/bt/zipalign.exe" -P 16 -f 4 build/v3-unsigned.apk build/v3-aligned.apk > build/align_v3.log 2>&1
 say "align exit=$?"
@@ -51,9 +51,9 @@ export JAVA_HOME="$T/jre"
 say "sign exit=$?"
 rm -f build/v3-aligned.apk
 
-"$T/bt/apksigner.bat" verify -v --print-certs "$OUT" > build/verify_v3.log 2>&1
+"$T/bt/apksigner.bat" verify -v --print-certs --min-sdk-version 24 "$OUT" > build/verify_v3.log 2>&1
 say "verify exit=$?"
 "$T/bt/zipalign.exe" -c -P 16 4 "$OUT" > build/zipalign_check_v3.log 2>&1
 say "zipalign exit=$?"
-say ("final size=" + $(stat -c %s "$OUT"))
+say "final size=$(stat -c %s "$OUT")"
 say "CHAIN V3 DONE"
