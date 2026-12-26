@@ -1,0 +1,35 @@
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Windows.Forms
+$srcApk = "C:\Users\Valentin\Downloads\velocity-brawl-anode2-signed.apk"
+$log = Join-Path $PSScriptRoot "build\push2.log"
+$flag = Join-Path $PSScriptRoot "build\push2.flag"
+Remove-Item $flag -ErrorAction SilentlyContinue
+function Log($m) { Add-Content -Path $log -Value $m -Encoding ASCII }
+Set-Content -Path $log -Value "PUSH2 start" -Encoding ASCII
+$sh = New-Object -ComObject Shell.Application
+$dev = $sh.Namespace(17).Items() | Where-Object { $_.Name -match "POCO" } | Select-Object -First 1
+if (-not $dev) { Log "NO DEVICE"; exit 1 }
+$storage = $dev.GetFolder.Items() | Select-Object -First 1
+$dl = $null
+foreach ($i in $storage.GetFolder.Items()) { if ($i.Name -ieq "Download") { $dl = $i.GetFolder; break } }
+if (-not $dl) { Log "NO DOWNLOAD"; exit 1 }
+$apkSize = (Get-Item $srcApk).Length
+Log ("COPY apk " + $apkSize)
+$dl.CopyHere($srcApk, 0x14)
+Log "COPY apk called"
+$ok = $false
+for ($k = 0; $k -lt 900; $k++) {
+  [System.Windows.Forms.Application]::DoEvents()
+  Start-Sleep -Milliseconds 500
+  $f = $null
+  foreach ($it in @($dl.Items())) {
+    if ($it.ExtendedProperty("System.FileName") -ieq "velocity-brawl-anode2-signed.apk") { $f = $it; break }
+  }
+  if ($f) {
+    $sz = $f.ExtendedProperty("System.Size")
+    if ($k % 8 -eq 0) { Log ("apk progress k=" + $k + " size=" + $sz) }
+    if ($sz -eq $apkSize) { $ok = $true; break }
+  } elseif ($k % 8 -eq 0) { Log ("apk not visible yet k=" + $k) }
+}
+if ($ok) { Log ("OK file=velocity-brawl-anode2-signed.apk size=" + $apkSize) } else { Log "TIMEOUT" }
+Set-Content -Path $flag -Value "done" -Encoding ASCII
