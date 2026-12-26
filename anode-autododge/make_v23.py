@@ -66,6 +66,7 @@ rep("""  // ---------- collecte des menaces, zones, ennemis ----------""",
   }
   var HAZ_WORDS = /train|minecart|trolley|cart|laser|saw|spike|fire|flame|poison|toxic|gas|acid|fuse|barrel|bomb|danger|hazard|hurt|kill|damage/i;
   function hazRadius(o) { var r = numAny(o, ["r", "radius", "rad", "size", "zoneR"]); return r > 0 ? r : 150; }
+  var hzTileGrid = null, hzTileVal = null; // cache : tuiles dangereuses d'une carte (scan 80x80 fait une fois)
   // Retourne [{x, y, r, vx, vy, moving, ttl}] : objets / tuiles / dangers de la carte qui font des degats.
   function collectHazards(state) {
     var out = [];
@@ -121,24 +122,31 @@ rep("""  // ---------- collecte des menaces, zones, ennemis ----------""",
     for (var ki = 0; ki < trustedKeys.length; ki++) { try { scanList(state[trustedKeys[ki]], true); } catch (_) {} }
     var keys = ["Movables", "MovingObjects", "MapObjects", "Decor", "mapObjects", "decor"];
     for (var kj = 0; kj < keys.length; kj++) { try { scanList(state[keys[kj]], false); } catch (_) {} }
-    // tuiles de la carte marquees dangereuses
+    // tuiles de la carte marquees dangereuses (resultat mis en cache par objet grille)
     try {
       var grid = state._c1012;
       if (grid) {
-        var b = grid.__bounds || {};
-        var tx = (b.w | 0) || 80, ty = (b.h | 0) || 80;
-        if (tx > 80) tx = 80; if (ty > 80) ty = 80;
-        for (var x = 0; x < tx; x++) {
-          var col = grid[x]; if (!col) continue;
-          for (var y = 0; y < ty; y++) {
-            var t = col[y]; if (!t || typeof t !== "object") continue;
-            var dg = t.hazard === true || t.danger === true || t.hurt === true || t.isDanger === true || t.deadly === true ||
-              (typeof t.damage === "number" && t.damage > 0) || (typeof t.dps === "number" && t.dps > 0);
-            if (!dg) continue;
-            var tp = ptOf(t) || [x * TILE + 150, y * TILE + 150];
-            addHaz(tp[0], tp[1], hazRadius(t), t);
+        var tiles = null;
+        if (hzTileGrid === grid && hzTileVal) tiles = hzTileVal;
+        else {
+          tiles = [];
+          var b = grid.__bounds || {};
+          var tx = (b.w | 0) || 80, ty = (b.h | 0) || 80;
+          if (tx > 80) tx = 80; if (ty > 80) ty = 80;
+          for (var x = 0; x < tx; x++) {
+            var col = grid[x]; if (!col) continue;
+            for (var y = 0; y < ty; y++) {
+              var t = col[y]; if (!t || typeof t !== "object") continue;
+              var dg = t.hazard === true || t.danger === true || t.hurt === true || t.isDanger === true || t.deadly === true ||
+                (typeof t.damage === "number" && t.damage > 0) || (typeof t.dps === "number" && t.dps > 0);
+              if (!dg) continue;
+              var tp = ptOf(t) || [x * TILE + 150, y * TILE + 150];
+              tiles.push({ x: tp[0], y: tp[1], r: hazRadius(t), vx: 0, vy: 0, moving: false, ttl: 0 });
+            }
           }
+          hzTileGrid = grid; hzTileVal = tiles;
         }
+        for (var ti = 0; ti < tiles.length; ti++) out.push(tiles[ti]);
       }
     } catch (_) {}
     return out;
