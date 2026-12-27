@@ -5,9 +5,9 @@ const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const mark = '// ===== Velocity Brawl v25 : moteur de dodge';
-const i = src.indexOf(mark);
-if (i < 0) throw new Error('bloc moteur v25 introuvable');
+const m = src.match(/\/\/ ===== Velocity Brawl v2[567] : moteur de dodge/);
+const i = m ? m.index : -1;
+if (i < 0) throw new Error('bloc moteur v25/v26 introuvable');
 const engCode = src.slice(i);
 
 globalThis.__FILES = {};

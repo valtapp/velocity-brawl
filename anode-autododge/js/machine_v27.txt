@@ -1,0 +1,99 @@
+    // ---- 5. machine d'etat ----
+    var st = "ROAM", goal = null, why = "";
+    if (outOfGas) {
+      st = "GAS";
+      var gd = Math.hypot(ox - gas.x, oy - gas.y) || 1;
+      goal = [gas.x + (ox - gas.x) / gd * gas.r * 0.55, gas.y + (oy - gas.y) / gd * gas.r * 0.55];
+      why = "hors zone sure (d=" + Math.round(dGas) + " > " + Math.round(gas.r * opts.gasMargin) + "): retour dans le gaz";
+    } else if (hp > 0 && hp < opts.veryLowHp && tgt && tgt.d < 1100) {
+      st = "RETREAT"; goal = fleeGoal(); why = "vie tres basse (" + Math.round(hp * 100) + "%): fuite";
+    } else if (hp > 0 && hp < opts.lowHp && best && best.d < 700) {
+      st = "RETREAT"; goal = awayPoint(650); why = "vie basse (" + Math.round(hp * 100) + "%): recul";
+    } else if (best && (best.type === "kill" || best.type === "wallkill")) {
+      st = "KILL"; goal = combatGoal(best);
+      why = "cible KyK " + best.id + " basse en vie: kill, d=" + Math.round(best.d) + ", type=" + best.type;
+    } else if (best) {
+      if (best.type === "fight" || best.type === "wallbreak" || aura === "FIRE") {
+        var w0 = wantDist(best), bd0 = bandOf(best, w0);
+        if (best.d >= bd0[0] && best.d <= bd0[1] && losOk && hp > 0.5 && (aura === "FIRE" || aura === "AMMO" || aura === "RELOAD")) st = "KEEP";
+        else st = "FIGHT";
+        goal = combatGoal(best);
+        why = "combat " + best.id + ": d=" + Math.round(best.d) + ", bande " + Math.round(bd0[0]) + "-" + Math.round(bd0[1]) + ", killaura=" + aura + ", type=" + best.type + (losOk ? "" : ", sans ligne de vue");
+      } else {
+        // hors de portee mais visible : approcher (HUNT)
+        st = "HUNT";
+        goal = combatGoal(best);
+        why = "poursuite " + best.id + ": d=" + Math.round(best.d) + " > portee " + Math.round(orng) + " (type " + best.type + ")";
+        // sans ligne de vue : contourner par un cote
+        if (!best.los) {
+          var sd = orbitDir;
+          var hx = best.x + (oy - best.y) / (best.d || 1) * sd * 250, hy = best.y + (best.x - ox) / (best.d || 1) * sd * 250;
+          if (!E.blockedAt(grid, hx, hy, ownRad)) goal = [hx, hy];
+        }
+      }
+    } else if (farTgt) {
+      // v27 : aucun ennemi a portee, mais un ennemi connu plus loin -> aller vers lui (HUNT)
+      st = "HUNT";
+      goal = combatGoal(farTgt);
+      why = "poursuite " + farTgt.id + ": ennemi hors portee, d=" + Math.round(farTgt.d) + " > " + Math.round(orng * 1.35) + (farTgt.visible ? "" : " (position memorisee)");
+    } else if (tgt && tgt.age < 2500) {
+      // v27 : ennemi memorise hors de vue -> aller vers sa derniere position (SEARCH), meme s'il etait proche
+      st = "SEARCH";
+      goal = [tgt.x, tgt.y];
+      why = "recherche " + tgt.id + ": vu il y a " + Math.round(tgt.age) + " ms, d=" + Math.round(tgt.d);
+    }
+    if (!goal) {
+      // ROAM : objectif de mode si connu, sinon patrouille sur la carte (v27 : jamais d'orbite sans fin sur place)
+      var gc = null, objName = "";
+      try {
+        if (mode === "gemgrab") { gc = pt(state.gemCenter || state.gems || state.gemZone || state.objective); objName = "gemmes"; }
+        else if (mode === "brawlball") {
+          var ball = pt(state.ball || state.Ball || state.ballPos || state.football);
+          var eg = pt(state.enemyGoal || state.ballGoal || state.goal || state.enemyNet || state.targetGoal);
+          if (ball) {
+            gc = ball; objName = "ballon";
+            if (eg && Math.hypot(ox - ball[0], oy - ball[1]) < 350) {
+              var bx = eg[0] - ball[0], by = eg[1] - ball[1], bl = Math.hypot(bx, by) || 1;
+              gc = [ball[0] + bx / bl * 350, ball[1] + by / bl * 350]; objName = "ballon vers le but adverse";
+            }
+          }
+        }
+        else if (mode === "hotzone") { gc = pt(state.hotZone || state.zone || state.captureZone || state.hotZoneCenter); objName = "zone chaude"; }
+        else if (mode === "heist") { gc = pt(state.enemySafe || state.enemyHeist || state.enemyVault); objName = "coffre ennemi"; }
+        else if (gas) { gc = [gas.x, gas.y]; objName = "centre de la zone sure"; }
+      } catch (_) { gc = null; }
+      var distObj = gc ? Math.hypot(ox - gc[0], oy - gc[1]) : 1e9;
+      if (gc && distObj > 200) {
+        goal = gc; st = "ROAM";
+        why = "objectif " + objName + ": d=" + Math.round(distObj);
+      } else {
+        // PATROUILLE : point de carte eloigne et libre ; change a l'arrivee (180 px) ou apres 3,5 s
+        var pb = { w: 80, h: 80 };
+        try { var gb = grid && grid.__bounds; if (gb && gb.w > 0 && gb.h > 0) pb = gb; } catch (_) {}
+        var PW = pb.w * TILE, PH = pb.h * TILE;
+        var patrolPts = [[0.5, 0.5], [0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7], [0.5, 0.25], [0.5, 0.75], [0.25, 0.5], [0.75, 0.5]];
+        var patrolPt = function (p) {
+          var x = p[0] * PW, y = p[1] * PH;
+          if (grid && E.blockedAt(grid, x, y, 60)) return null;
+          return [x, y];
+        };
+        var needNew = !patrol.goal || now - patrol.t > 3500 || Math.hypot(ox - patrol.goal[0], oy - patrol.goal[1]) < 180;
+        if (needNew) {
+          var pickP = null, pickI = -1, pickSc = -1e18;
+          for (var pi = 0; pi < patrolPts.length; pi++) {
+            if (pi === patrol.idx) continue;
+            var fp = patrolPt(patrolPts[pi]);
+            if (!fp) continue;
+            var pd = Math.hypot(fp[0] - ox, fp[1] - oy);
+            if (pd < 300) continue;
+            var sc3 = Math.min(pd, 2500) - Math.abs(pd - 1100) * 0.25;
+            if (sc3 > pickSc) { pickSc = sc3; pickP = fp; pickI = pi; }
+          }
+          if (!pickP) { pickP = patrolPt([0.5, 0.5]) || [PW / 2, PH / 2]; pickI = 0; }
+          patrol.goal = pickP; patrol.idx = pickI; patrol.t = now;
+        }
+        goal = patrol.goal; st = "ROAM";
+        why = "patrouille: point de carte " + patrol.idx + "/" + patrolPts.length + ", d=" + Math.round(Math.hypot(goal[0] - ox, goal[1] - oy));
+      }
+    }
+
