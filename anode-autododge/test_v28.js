@@ -8,7 +8,7 @@ const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[7-9]|30) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[7-9]|3[01]) : moteur de dodge/);
 if (!m) throw new Error('bloc moteur v28 introuvable');
 const engCode = src.slice(m.index);
 globalThis.__FILES = {};
@@ -48,7 +48,7 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
 // ---------- 0. structure ----------
 {
   ok(src.indexOf('// ===== Velocity Brawl v28 : Auto Move "BRF" (__VB_BRAIN) =====') >= 0, 'v28: cerveau v28 en place');
-  ok(/Velocity Brawl v(29|30) - journal Auto Move BRF/.test(src), 'v28: journal v28/v29/v30');
+  ok(/Velocity Brawl v(29|3[01]) - journal Auto Move BRF/.test(src), 'v28: journal v28/v29/v30');
   ok(/targetHoldMs/.test(src) && /maxTurnFast/.test(src) && /strafeDir/.test(src), 'v28: options de verrouillage et de lissage presentes');
 }
 
@@ -235,7 +235,7 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
   globalThis.__VB_AUTOMOVE = true;
   const txt = T.DBG(st, OWN, SPD, RAD, 0, 0);
   ok(globalThis.__FILES['C:/test/save/vb_automove_debug.txt'] === txt, 'journal: ecrit dans save/vb_automove_debug.txt');
-  ok(/Velocity Brawl v(2[89]|30) - journal Auto Move BRF/.test(txt), 'journal: titre v28');
+  ok(/Velocity Brawl v(2[89]|3[01]) - journal Auto Move BRF/.test(txt), 'journal: titre v28');
   ok(/choix: etat=\w+ \| raison=.+ \| cible=eJ \| portee=1800 \| vise=\d+ \| tir=(OUI|NON)/.test(txt), 'journal: etat, raison, cible, portee, visee, tir (' + ((txt.match(/choix: [^\n]*/) || [''])[0]) + ')');
   ok(/direction=[\d.]+ \| but=\d+,\d+ \| waypoint=\d+,\d+/.test(txt), 'journal: direction, but, waypoint (' + ((txt.match(/direction=[^\n]*/) || [''])[0]) + ')');
   ok(/cible: eJ pos=2400,1560 vitesse=0,600 px\/s \| d=9\d\d \| vie=60% \| bande=\d+-\d+ \| los=(oui|non)/.test(txt), 'journal: cible, position, vitesse, distance, vie, bande, ligne de vue (' + ((txt.match(/cible: [^\n]*/) || [''])[0]) + ')');

@@ -56,6 +56,21 @@ for info in zin.infolist():
         shutil.copyfileobj(fi, fo, 4 * 1024 * 1024)
     count += 1
 
+# ajoute des assets supplementaires (dossier EXTRA_ASSETS) sous assets/taleFiles/vb31/
+extra_dir = os.environ.get("EXTRA_ASSETS", "")
+if extra_dir and os.path.isdir(extra_dir):
+    for fn in sorted(os.listdir(extra_dir)):
+        if not fn.lower().endswith(".png"):
+            continue
+        ni = zipfile.ZipInfo("assets/taleFiles/vb31/" + fn, (2026, 12, 27, 12, 0, 0))
+        ni.compress_type = zipfile.ZIP_DEFLATED
+        ni.external_attr = 0o100644 << 16
+        ni.create_system = 3
+        with open(os.path.join(extra_dir, fn), "rb") as f:
+            zout.writestr(ni, f.read())
+        count += 1
+    print("extra assets vb31:", count)
+
 # ajoute la lib Anode (si fournie)
 if so_data is not None:
     ni = zipfile.ZipInfo(SO_ENTRY, (2026, 12, 25, 12, 0, 0))
