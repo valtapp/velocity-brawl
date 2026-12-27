@@ -16,7 +16,7 @@ globalThis.__VB_AUTOMOVE = false;
 globalThis.__VB_AUTODODGE = true;
 const _epath = process.argv[2] || path.join(__dirname, 'js', 'engine_v37.js');
 let _esrc = fs.readFileSync(_epath, 'utf8').replace(/\r\n/g, '\n');
-const _em = _esrc.match(/\/\/ ===== Velocity Brawl v(?:3[789]|40) : moteur de dodge/);
+const _em = _esrc.match(/\/\/ ===== Velocity Brawl v(?:3[789]|4[01]) : moteur de dodge/);
 if (_em && _em.index > 0) _esrc = _esrc.slice(_em.index); // JS assemble : on charge le bloc moteur
 new Function(_esrc)();
 
