@@ -5,7 +5,7 @@ const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[5-9]|3[0-9]) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[5-9]|3[0-9]|40) : moteur de dodge/);
 if (!m) throw new Error('bloc moteur introuvable');
 globalThis.__FILES = {};
 globalThis.File = class { constructor(p, mo) { this.p = p; this.t = ''; } write(t) { this.t = String(t) + this.t; } flush() {} close() { globalThis.__FILES[this.p] = this.t; } };

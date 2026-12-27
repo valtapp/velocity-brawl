@@ -4,7 +4,7 @@ const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[6-9]|3[0-9]) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[6-9]|3[0-9]|40) : moteur de dodge/);
 if (!m) throw new Error('bloc moteur v26 introuvable');
 const engCode = src.slice(m.index);
 globalThis.__FILES = {};
@@ -214,7 +214,7 @@ function plan(state, col, pos, spd, rad) {
   globalThis.__VB_AUTOMOVE = false;
   // journal Auto Move
   const txt = T.DBG(st, OWN, SPD, RAD, 0, 0);
-  ok(/Velocity Brawl v(2[6-9]|3[0-9]) - journal Auto Move \(1 maj\/s\)/.test(txt), 'journal: titre v26/v27 Auto Move');
+  ok(/Velocity Brawl v(2[6-9]|3[0-9]|40) - journal Auto Move \(1 maj\/s\)/.test(txt), 'journal: titre v26/v27 Auto Move');
   globalThis.__VB_AUTOMOVE = true;
   T.DODGE(st, null, null, OWN, SPD, RAD, CFG);
   const txt2 = T.DBG(st, OWN, SPD, RAD, 0, 0);
