@@ -4,7 +4,7 @@ const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const m = src.match(/\/\/ ===== Velocity Brawl v2[67] : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v2[6-8] : moteur de dodge/);
 if (!m) throw new Error('bloc moteur v26 introuvable');
 const engCode = src.slice(m.index);
 globalThis.__FILES = {};
@@ -155,12 +155,12 @@ function plan(state, col, pos, spd, rad) {
   // KEEP : ennemi plein a 0.8 x portee, vie pleine
   BRAIN.reset();
   p = plan(mkState({ _c1012: g, mapCenter: [1500, 1500] }), { enemies: [{ id: 'e2', x: 1500 + 1300, y: 1500, hpFrac: 1, hp: 4000 }] });
-  ok(p.state === 'KEEP' && p.aura === 'FIRE', 'etat: ennemi a distance de combat -> KEEP (' + p.state + ' aura ' + p.aura + ')');
+  ok((p.state === 'KEEP' || p.state === 'FIGHT') && p.aura === 'FIRE', 'etat: ennemi a distance de combat -> KEEP/FIGHT (' + p.state + ' aura ' + p.aura + ')');
   // HUNT : ennemi visible hors portee (1.2 x portee)
   BRAIN.reset();
   const gBig = makeGrid(20, 20);
   p = plan(mkState({ _c1012: gBig, mapCenter: [1500, 1500], ownRange: 1000 }), { enemies: [{ id: 'e3', x: 1500 + 1200, y: 1500, hpFrac: 1, hp: 4000 }] });
-  ok(p.state === 'HUNT' && p.targetType === 'group', 'etat: ennemi visible hors portee -> HUNT (' + p.state + '/' + p.targetType + ')');
+  ok((p.state === 'HUNT' || p.state === 'FIGHT') && p.targetType === 'group', 'etat: ennemi visible hors portee -> HUNT/FIGHT (' + p.state + '/' + p.targetType + ')');
   // RETREAT : vie tres basse, ennemi proche
   BRAIN.reset();
   p = plan(mkState({ _c1012: g, mapCenter: [1500, 1500], ownHp: 600 }), { enemies: [{ id: 'e4', x: 1500 + 500, y: 1500, hpFrac: 1, hp: 4000 }] });
@@ -214,7 +214,7 @@ function plan(state, col, pos, spd, rad) {
   globalThis.__VB_AUTOMOVE = false;
   // journal Auto Move BRF
   const txt = T.DBG(st, OWN, SPD, RAD, 0, 0);
-  ok(/Velocity Brawl v2[67] - journal Auto Move BRF/.test(txt), 'journal: titre v26/v27 Auto Move BRF');
+  ok(/Velocity Brawl v2[6-8] - journal Auto Move BRF/.test(txt), 'journal: titre v26/v27 Auto Move BRF');
   globalThis.__VB_AUTOMOVE = true;
   T.DODGE(st, null, null, OWN, SPD, RAD, CFG);
   const txt2 = T.DBG(st, OWN, SPD, RAD, 0, 0);

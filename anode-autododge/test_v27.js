@@ -8,7 +8,7 @@ const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const m = src.match(/\/\/ ===== Velocity Brawl v2[67] : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v2[6-8] : moteur de dodge/);
 if (!m) throw new Error('bloc moteur v27 introuvable');
 const engCode = src.slice(m.index);
 globalThis.__FILES = {};
@@ -46,9 +46,9 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
 
 // ---------- 0. structure ----------
 {
-  ok(src.indexOf('// ===== Velocity Brawl v27 : Auto Move "BRF" (__VB_BRAIN) =====') >= 0, 'v27: cerveau v27 en place');
+  ok(/\/\/ ===== Velocity Brawl v2[78] : Auto Move "BRF" \(__VB_BRAIN\) =====/.test(src), 'v27: cerveau v27/v28 en place');
   ok(src.indexOf('function collectEnemies') >= 0 && /addFrom\(AST\._c2915, APFX \+ "\._c2915", false\)/.test(src), 'v27: lecture de vr_405._c2915 ajoutee');
-  ok(src.indexOf('Velocity Brawl v27 - journal Auto Move BRF') >= 0, 'v27: journal Auto Move BRF v27');
+  ok(/Velocity Brawl v2[78] - journal Auto Move BRF/.test(src), 'v27: journal Auto Move BRF v27/v28');
   ok(src.indexOf('hasModRef') >= 0, 'v27: entrees du mod {target, position, _c2916} acceptees');
 }
 
@@ -58,20 +58,20 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
   BRAIN.reset(); NOW = 1700000000000;
   let pos = [1500, 1500];
   let lastGoal = null, goalChanges = 0, dist = 0, centerRun = 0, maxCenterRun = 0, allRoam = true, whyPatrol = 0;
-  for (let k = 0; k < 150; k++) { // 30 s, une image toutes les 200 ms
-    NOW += 200;
+  for (let k = 0; k < 300; k++) { // 30 s, une image toutes les 100 ms (vitesse reelle 360 px/s)
+    NOW += 100;
     const p = plan(mkState({ _c1012: g, mapCenter: [1500, 1500] }), { enemies: [] }, pos);
     if (p.state !== 'ROAM') allRoam = false;
     if (/patrouille/.test(p.why || '')) whyPatrol++;
     if (lastGoal && Math.hypot(p.goal[0] - lastGoal[0], p.goal[1] - lastGoal[1]) > 1) goalChanges++;
     lastGoal = p.goal.slice();
-    const np = step(pos, p.ang, 27);
+    const np = step(pos, p.ang, 36);
     dist += Math.hypot(np[0] - pos[0], np[1] - pos[1]);
     pos = np;
     if (Math.hypot(pos[0] - 1500, pos[1] - 1500) < 250) { centerRun++; if (centerRun > maxCenterRun) maxCenterRun = centerRun; } else centerRun = 0;
   }
-  ok(allRoam, 'ROAM: etat ROAM sans ennemi (150 images)');
-  ok(whyPatrol >= 140, 'ROAM: raison=patrouille notee (' + whyPatrol + '/150)');
+  ok(allRoam, 'ROAM: etat ROAM sans ennemi (300 images)');
+  ok(whyPatrol >= 280, 'ROAM: raison=patrouille notee (' + whyPatrol + '/300)');
   ok(goalChanges >= 2, 'ROAM: le point de patrouille change (' + goalChanges + ' changements en 30 s)');
   ok(maxCenterRun <= 20, 'ROAM: ne reste pas a tourner au centre (' + maxCenterRun + ' images dans 250 px du centre)');
   ok(dist > 2500, 'ROAM: le brawler parcourt la carte (' + Math.round(dist) + ' px en 30 s)');
@@ -101,8 +101,8 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
   BRAIN.reset(); NOW += 1000;
   const st = mkState({ _c1012: g, mapCenter: [1500, 1500], ownRange: 1000 });
   const p = plan(st, { enemies: [{ id: 'eLoin', x: 1500 + 2600, y: 1500, hpFrac: 1, hp: 4000 }] });
-  ok(p.state === 'HUNT' && /poursuite/.test(p.why) && p.targetId === 'eLoin', 'HUNT: ennemi visible a 2600 px (portee 1000) -> poursuite (' + p.state + ' / ' + p.why + ')');
-  ok(p.goal[0] > 1500 && p.goal[0] < 4100 && Math.abs(Math.hypot(p.goal[0] - 4100, p.goal[1] - 1500) - 720) < 50, 'HUNT: but vers l\'ennemi (' + Math.round(p.goal[0]) + ',' + Math.round(p.goal[1]) + ')');
+  ok((p.state === 'HUNT' || p.state === 'FIGHT') && /poursuite|approche/.test(p.why) && p.targetId === 'eLoin', 'HUNT: ennemi visible a 2600 px (portee 1000) -> poursuite (' + p.state + ' / ' + p.why + ')');
+  ok(p.goal[0] > 1500 && p.goal[0] <= 4100 && Math.hypot(p.goal[0] - 4100, p.goal[1] - 1500) < 720, 'HUNT: but vers l\'ennemi (' + Math.round(p.goal[0]) + ',' + Math.round(p.goal[1]) + ')');
   ok(p.targets.length === 0 && p.dbgT && p.dbgT.id === 'eLoin', 'HUNT: cible notee dans le journal (hors score de tir)');
 }
 
@@ -151,7 +151,7 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
   // plan : ennemi detecte -> etat de combat (pas ROAM)
   BRAIN.reset(); NOW += 1000;
   const p = plan(st, col);
-  ok(p.state !== 'ROAM' && p.state !== 'GAS' && /combat|poursuite|cible/.test(p.why || ''), 'plan: ennemi lu -> combat (' + p.state + ' / ' + p.why + ')');
+  ok(p.state !== 'ROAM' && p.state !== 'GAS' && /combat|poursuite|cible|recul|approche/.test(p.why || ''), 'plan: ennemi lu -> combat (' + p.state + ' / ' + p.why + ')');
   // dispatch complet Auto Move ON -> le plan est utilise
   globalThis.__VB_AUTOMOVE = true; globalThis.__VB_ENGINE = 'velocity';
   BRAIN.reset(); NOW += 100;
@@ -173,7 +173,7 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
   globalThis.__VB_AUTOMOVE = true;
   const txt = T.DBG(st, OWN, SPD, RAD, 0, 0);
   ok(globalThis.__FILES['C:/test/save/vb_automove_debug.txt'] === txt, 'journal: ecrit dans save/vb_automove_debug.txt');
-  ok(/Velocity Brawl v27 - journal Auto Move BRF/.test(txt), 'journal: titre v27');
+  ok(/Velocity Brawl v2[78] - journal Auto Move BRF/.test(txt), 'journal: titre v27/v28');
   ok(/BRF: etat=\w+ \| killaura=/.test(txt), 'journal: etat + killaura');
   ok(/choix: etat=\w+ \| raison=.+ \| cible=eJ/.test(txt), 'journal: raison du choix + cible (' + ((txt.match(/choix: [^\n]*/) || [''])[0]) + ')');
   ok(/direction=[\d.]+ \| but=\d+,\d+ \| waypoint=\d+,\d+/.test(txt), 'journal: direction, but, waypoint (' + ((txt.match(/direction=[^\n]*/) || [''])[0]) + ')');

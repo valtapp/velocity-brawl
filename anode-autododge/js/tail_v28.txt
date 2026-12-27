@@ -1,0 +1,392 @@
+  // ---------- KillAura (etat d'attaque, comme BRF) ----------
+  function auraOf(state, tgt, orng, hp, losOk, reloading, grid) {
+    if (!(orng > 0)) return "NO RANGE";
+    if (!tgt) return "AIR";
+    var d = tgt.d;
+    if (d > orng * 1.35) return "FAR";
+    if (reloading) return "RELOAD";
+    if (!losOk) return "WALL";
+    if (hp > 0 && hp < 0.35 && d > 1500) return "REGEN";
+    if (d <= orng) return "FIRE";
+    return "AMMO";
+  }
+  // ---------- score des cibles (comme BRF 0x90c) ; v28 : bonus de verrouillage plus fort, cible conservee ----------
+  function scoreTargets(list, ox, oy, orng, grid, hp, now) {
+    var out = [], BASE = { kill: 230, wallkill: 230, wallbreak: 210, fight: 210, hit: 150, group: 150 };
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (e.visible === false) continue; // ennemi non visible = position memorisee -> SEARCH, pas de combat fantome
+      var d = Math.hypot(e.x - ox, e.y - oy);
+      if (d > orng * 1.35) continue;
+      var losOk = losFree(grid, ox, oy, e.x, e.y, opts.losMargin);
+      var low = e.hpFrac >= 0 && (e.hpFrac <= opts.lowEnemyHp || (e.hp > 0 && e.hp <= opts.lowEnemyAbs));
+      var type;
+      if (losOk) type = low ? "kill" : (d <= orng * 0.7 ? "fight" : (d <= orng ? "hit" : "group"));
+      else type = low ? "wallkill" : "wallbreak";
+      var hitBonus = losOk ? 20 : 0;
+      var sc = BASE[type] + hitBonus - (e.hpFrac >= 0 ? e.hpFrac * 10 : 0) - (d / orng) * 5;
+      if (lastTarget != null && e.id === lastTarget && now - lastT < opts.targetHoldMs) sc += opts.holdBonus;
+      out.push({ id: e.id, x: e.x, y: e.y, vx: e.vx || 0, vy: e.vy || 0, d: d, hpFrac: e.hpFrac, low: low, los: losOk, type: type, score: sc, visible: e.visible !== false,
+        range: e.range > 0 ? e.range : 0, br: e.br > 0 ? e.br : 40, tank: !!e.tank, melee: !!e.melee });
+    }
+    out.sort(function (a, b) { return b.score - a.score; });
+    return out;
+  }
+  function predictAim(state, t, orng) {
+    var bs = opts.bulletSpeed;
+    try { if (state && state.__vbShot && state.__vbShot.speed > 0) bs = state.__vbShot.speed; } catch (_) {}
+    if (!(bs > 0)) bs = opts.bulletSpeed;
+    var ox = lastState ? lastState.ox : 0, oy = lastState ? lastState.oy : 0;
+    var t0 = 0, px = t.x, py = t.y;
+    for (var i = 0; i < 10; i++) {
+      px = t.x + t.vx * t0; py = t.y + t.vy * t0;
+      var nt = Math.hypot(px - ox, py - oy) / bs;
+      if (!isFinite(nt) || nt < 0) nt = 0;
+      if (nt > opts.maxLeadT) nt = opts.maxLeadT;
+      t0 = nt;
+    }
+    return { x: t.x + t.vx * t0, y: t.y + t.vy * t0, t: t0 };
+  }
+
+  function plan(state, col, ownPos, ownSpd, ownRad, cfg) {
+    var now = Date.now();
+    var ox = ownPos[0], oy = ownPos[1], i;
+    var grid = E.gridOf(state);
+    var step = ownSpd * E.TICK; if (!(step > 0)) step = 27;
+    var orng = ownRangeOf(state);
+    var hp = hpFracOf(state);
+    var mode = normMode(state);
+    var center = mapCenterOf(state);
+    var hz = [];
+    try { hz = E.collectHazards(state) || []; } catch (_) { hz = []; }
+    var reloading = reloadingOf(state);
+
+    // ---- 1. ennemis : memoire + vitesse ----
+    var vis = (col && col.enemies) || [];
+    var seen = {};
+    for (i = 0; i < vis.length; i++) {
+      var e = vis[i];
+      var id = e.id != null ? String(e.id) : ("e" + i);
+      var prev = memory[id], vx = 0, vy = 0;
+      if (prev && now > prev.t) {
+        var dt = (now - prev.t) / 1000;
+        if (dt > 0.02 && dt < 2) { vx = (e.x - prev.x) / dt; vy = (e.y - prev.y) / dt; }
+        else { vx = prev.vx; vy = prev.vy; }
+      }
+      memory[id] = { x: e.x, y: e.y, t: now, vx: vx, vy: vy, hpFrac: e.hpFrac, hp: e.hp || 0,
+        tank: !!e.tank, melee: !!e.melee, range: e.range > 0 ? e.range : 0, br: e.br > 0 ? e.br : 40 };
+      seen[id] = 1;
+    }
+    var known = [];
+    for (var mid in memory) {
+      var m = memory[mid];
+      var age = now - m.t;
+      if (age > opts.memMs) { delete memory[mid]; continue; }
+      var visible = !!seen[mid];
+      var ageS = age / 1000;
+      var px = m.x + (visible ? 0 : m.vx * Math.min(ageS, 1.5) * 0.6);
+      var py = m.y + (visible ? 0 : m.vy * Math.min(ageS, 1.5) * 0.6);
+      known.push({ id: mid, x: px, y: py, vx: visible ? m.vx : 0, vy: visible ? m.vy : 0, hpFrac: m.hpFrac, hp: m.hp,
+        range: m.range || 0, br: m.br || 40, tank: !!m.tank, melee: !!m.melee,
+        visible: visible, age: age, d: Math.hypot(px - ox, py - oy) });
+    }
+    known.sort(function (a, b) { return a.d - b.d; });
+    var tgt = known.length ? known[0] : null;
+
+    // ---- 2. gaz (mode showdown / zone) ----
+    var gasP = pt(state.gas || state.gasCenter || state.poison || state.safeZone || state.showdownZone);
+    var gasR = 0;
+    try {
+      var go = state.gas || state.poison || state.safeZone || state.showdownZone;
+      if (go) gasR = go.r || go.radius || go[2] || 0;
+    } catch (_) { gasR = 0; }
+    var gas = (gasP && gasR > 0) ? { x: gasP[0], y: gasP[1], r: gasR } : null;
+    var dGas = gas ? Math.hypot(ox - gas.x, oy - gas.y) : 0;
+    var outOfGas = !!(gas && dGas > gas.r * opts.gasMargin);
+
+    // ---- 3. cibles scorees + verrouillage (v28 : la cible choisie est gardee targetHoldMs) ----
+    var scored = scoreTargets(known, ox, oy, orng, grid, hp, now);
+    var best = null;
+    if (scored.length) {
+      best = scored[0];
+      // verrou : la cible en cours est gardee targetHoldMs tant qu'elle reste valide (elle ne disparait pas du score)
+      if (lastTarget != null && now - lastT < opts.targetHoldMs && best.id !== lastTarget) {
+        for (i = 0; i < scored.length; i++) {
+          if (scored[i].id === lastTarget) { best = scored[i]; break; }
+        }
+      }
+    }
+    var farTgt = null;
+    if (!best) for (i = 0; i < known.length; i++) { if (known[i].visible && known[i].d > orng * 1.35) { farTgt = known[i]; break; } }
+    var tgtRef = best || farTgt || tgt;
+    var losOk = tgtRef ? losFree(grid, ox, oy, tgtRef.x, tgtRef.y, opts.losMargin) : false;
+    var aura = auraOf(state, tgtRef, orng, hp, losOk, reloading, grid);
+    lastState = { ox: ox, oy: oy };
+
+    // ---- 4. buts utilitaires ----
+    function awayPoint(dist) {
+      var ax = 0, ay = 0;
+      for (var q = 0; q < known.length; q++) {
+        var K = known[q];
+        var dx = ox - K.x, dy = oy - K.y, dd = Math.hypot(dx, dy) || 1;
+        var wgt = (1 / (dd * dd)) * (K.visible ? 1 : 0.8);
+        ax += dx / dd * wgt; ay += dy / dd * wgt;
+      }
+      if (Math.hypot(ax, ay) < 1e-9) {
+        ax = center[0] - ox; ay = center[1] - oy;
+        if (Math.hypot(ax, ay) < 1) { ax = 1; ay = 0; }
+      }
+      var al = Math.hypot(ax, ay) || 1;
+      return [ox + ax / al * dist, oy + ay / al * dist];
+    }
+    function fleeGoal() {
+      var bestG = null, bestScore = -1e18;
+      for (var s = 0; s < 24; s++) {
+        var a = s * 15;
+        var ux = Math.cos(a * D2R), uy = Math.sin(a * D2R);
+        var nx = ox + ux * 700, ny = oy + uy * 700;
+        var clear = 1e9;
+        for (var q = 0; q < known.length; q++) {
+          var K = known[q];
+          var c = Math.hypot(nx - K.x, ny - K.y) - (K.range > 0 ? K.range : orng * 0.88);
+          if (c < clear) clear = c;
+        }
+        var score = Math.min(clear, 900);
+        if (!wallFree(state, ox, oy, ownRad, step, a, 18)) score -= 100000;
+        if (hz.length && !hazardFree(hz, ox, oy, ownRad, step, a, 18)) score -= 200000;
+        if (gas && Math.hypot(nx - gas.x, ny - gas.y) < gas.r * 0.6) score -= 50000;
+        score -= 0.08 * Math.hypot(nx - center[0], ny - center[1]);
+        if (score > bestScore) { bestScore = score; bestG = [nx, ny]; }
+      }
+      return bestG || awayPoint(700);
+    }
+    // Distance de combat visee selon la classe du brawler et le type d'ennemi.
+    function wantDist(t) {
+      var melee = orng <= 600;
+      var want;
+      if (melee) want = ownRad + 150;
+      else if (orng >= 1600) want = 0.80 * orng;        // longue portee : rester vers 80 % de la portee
+      else want = 0.66 * orng;                          // portee moyenne : rester vers 66 %
+      // tank / ennemi au corps a corps : ne jamais coller
+      if (t && (t.tank || t.melee)) want = Math.max(want, 0.85 * orng);
+      want = Math.max(want, ownRad + 120);
+      want = Math.min(want, 0.92 * orng);
+      return want;
+    }
+    function bandOf(t, want) {
+      var half = orng <= 600 ? 60 : 140;
+      return [Math.max(ownRad + 60, want - half), Math.min(0.95 * orng, want + half)];
+    }
+    function combatGoal(t) {
+      var want = wantDist(t), bd = bandOf(t, want);
+      var dx = ox - t.x, dy = oy - t.y, d = Math.hypot(dx, dy) || 1;
+      var tlos = losFree(grid, ox, oy, t.x, t.y, opts.losMargin);
+      if (d < bd[0]) {
+        // trop pres : reculer droit a l'oppose de l'ennemi (jamais vers lui)
+        return [t.x + dx / d * (bd[1] + 40), t.y + dy / d * (bd[1] + 40)];
+      }
+      if (d > bd[1]) {
+        // trop loin : approcher jusqu'a la distance visee
+        return [t.x + dx / d * want, t.y + dy / d * want];
+      }
+      // dans la bande : strafe autour de l'ennemi a distance constante (sens garde, change rarement)
+      if (!tlos) {
+        // mur entre nous et la cible : chercher un cote qui voit la cible et est libre
+        for (var s = 1; s <= 6; s++) {
+          for (var sign = -1; sign <= 1; sign += 2) {
+            var a = Math.atan2(dy, dx) + sign * strafeDir * (0.35 * s);
+            var cx = t.x + Math.cos(a) * want, cy = t.y + Math.sin(a) * want;
+            if (losFree(grid, cx, cy, t.x, t.y, opts.losMargin) && !E.blockedAt(grid, cx, cy, ownRad)) return [cx, cy];
+          }
+        }
+        return [t.x, t.y];
+      }
+      var a2 = Math.atan2(dy, dx) + strafeDir * 0.32;
+      return [t.x + Math.cos(a2) * want, t.y + Math.sin(a2) * want];
+    }
+
+    // ---- 5. machine d'etat (v28 : priorite au combat, sinon objectif / patrouille) ----
+    var st = "ROAM", goal = null, why = "", fire = false;
+    var nearestV = null;
+    for (i = 0; i < known.length; i++) { if (known[i].visible) { nearestV = known[i]; break; } }
+    var wantV = best ? wantDist(best) : (nearTgtWant(farTgt || tgt));
+    function nearTgtWant(t) { return t ? wantDist(t) : 0; }
+    if (outOfGas) {
+      st = "GAS";
+      var gd = Math.hypot(ox - gas.x, oy - gas.y) || 1;
+      goal = [gas.x + (ox - gas.x) / gd * gas.r * 0.55, gas.y + (oy - gas.y) / gd * gas.r * 0.55];
+      why = "hors zone sure (d=" + Math.round(dGas) + " > " + Math.round(gas.r * opts.gasMargin) + "): retour dans le gaz";
+    } else if (best && best.los && best.d <= orng * 1.02) {
+      fire = true;
+    }
+    if (!goal) {
+      var lowHp = hp > 0 && hp < opts.lowHp && best && best.d < 0.8 * orng + 150;
+      var veryLow = hp > 0 && hp < opts.veryLowHp && nearestV && nearestV.d < 1150;
+      var vsTank = best && (best.tank || best.melee) && hp < 0.7 && best.d < 0.6 * orng;
+      if (veryLow || lowHp || vsTank) {
+        st = "RETREAT"; goal = fleeGoal();
+        why = "recul: " + (veryLow ? "vie tres basse " : (lowHp ? "vie basse " : "contre tank/corps a corps ")) + Math.round(hp * 100) + "%, ennemi a " + Math.round(best ? best.d : (nearestV ? nearestV.d : 0)) + " px";
+      } else if (best && (best.type === "kill" || best.type === "wallkill")) {
+        st = "KILL"; goal = combatGoal(best);
+        why = "combat " + best.id + " (bas en vie): d=" + Math.round(best.d) + ", vise " + Math.round(wantV) + ", portee " + Math.round(orng) + ", " + (best.los ? "ligne de vue OK" : "contourne le mur");
+      } else if (best) {
+        var w0 = wantV, bd0 = bandOf(best, w0);
+        if (best.d >= bd0[0] && best.d <= bd0[1] && best.los) st = "KEEP";
+        else st = "FIGHT";
+        goal = combatGoal(best);
+        why = (st === "KEEP" ? "combat a distance " : (best.d < bd0[0] ? "trop pres: recul controle " : "approche: ")) + best.id + ", d=" + Math.round(best.d) + ", bande " + Math.round(bd0[0]) + "-" + Math.round(bd0[1]) + ", portee " + Math.round(orng) + ", killaura=" + aura + (best.los ? "" : ", sans ligne de vue");
+      } else if (farTgt) {
+        st = "HUNT";
+        goal = [farTgt.x, farTgt.y];
+        why = "approche " + farTgt.id + ": d=" + Math.round(farTgt.d) + " > portee " + Math.round(orng);
+      } else if (tgt && tgt.age < 2500) {
+        st = "SEARCH";
+        goal = [tgt.x, tgt.y];
+        why = "recherche " + tgt.id + ": vu il y a " + Math.round(tgt.age) + " ms, d=" + Math.round(tgt.d);
+      }
+    }
+    if (!goal) {
+      // ROAM : objectif de mode si connu, sinon patrouille sur la carte
+      var gc = null, objName = "";
+      try {
+        if (mode === "gemgrab") { gc = pt(state.gemCenter || state.gems || state.gemZone || state.objective); objName = "gemmes"; }
+        else if (mode === "brawlball") {
+          var ball = pt(state.ball || state.Ball || state.ballPos || state.football);
+          var eg = pt(state.enemyGoal || state.ballGoal || state.goal || state.enemyNet || state.targetGoal);
+          if (ball) {
+            gc = ball; objName = "ballon";
+            if (eg && Math.hypot(ox - ball[0], oy - ball[1]) < 350) {
+              var bx = eg[0] - ball[0], by = eg[1] - ball[1], bl = Math.hypot(bx, by) || 1;
+              gc = [ball[0] + bx / bl * 350, ball[1] + by / bl * 350]; objName = "ballon vers le but adverse";
+            }
+          }
+        }
+        else if (mode === "hotzone") { gc = pt(state.hotZone || state.zone || state.captureZone || state.hotZoneCenter); objName = "zone chaude"; }
+        else if (mode === "heist") { gc = pt(state.enemySafe || state.enemyHeist || state.enemyVault); objName = "coffre ennemi"; }
+        else if (gas) { gc = [gas.x, gas.y]; objName = "centre de la zone sure"; }
+        else if (state.objective) { gc = pt(state.objective); objName = "objectif"; }
+      } catch (_) { gc = null; }
+      var distObj = gc ? Math.hypot(ox - gc[0], oy - gc[1]) : 1e9;
+      if (gc && distObj > 200) {
+        goal = gc; st = "ROAM";
+        why = "objectif " + objName + ": d=" + Math.round(distObj);
+      } else {
+        // PATROUILLE : point de carte eloigne et libre ; change a l'arrivee (180 px) ou apres 2,8 s
+        var pb = { w: 80, h: 80 };
+        try { var gb = grid && grid.__bounds; if (gb && gb.w > 0 && gb.h > 0) pb = gb; } catch (_) {}
+        var PW = pb.w * TILE, PH = pb.h * TILE;
+        var patrolPts = [[0.5, 0.5], [0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7], [0.5, 0.25], [0.5, 0.75], [0.25, 0.5], [0.75, 0.5]];
+        var patrolPt = function (p) {
+          var x = p[0] * PW, y = p[1] * PH;
+          if (grid && E.blockedAt(grid, x, y, 60)) return null;
+          return [x, y];
+        };
+        var needNew = !patrol.goal || now - patrol.t > 2800 || Math.hypot(ox - patrol.goal[0], oy - patrol.goal[1]) < 180;
+        if (needNew) {
+          var pickP = null, pickI = -1, pickSc = -1e18;
+          for (var pi = 0; pi < patrolPts.length; pi++) {
+            if (pi === patrol.idx) continue;
+            var fp = patrolPt(patrolPts[pi]);
+            if (!fp) continue;
+            var pd = Math.hypot(fp[0] - ox, fp[1] - oy);
+            if (pd < 300) continue;
+            var sc3 = Math.min(pd, 2500) - Math.abs(pd - 1100) * 0.25;
+            if (sc3 > pickSc) { pickSc = sc3; pickP = fp; pickI = pi; }
+          }
+          if (!pickP) { pickP = patrolPt([0.5, 0.5]) || [PW / 2, PH / 2]; pickI = 0; }
+          patrol.goal = pickP; patrol.idx = pickI; patrol.t = now;
+        }
+        goal = patrol.goal; st = "ROAM";
+        why = "patrouille: point " + patrol.idx + "/" + patrolPts.length + ", d=" + Math.round(Math.hypot(goal[0] - ox, goal[1] - oy));
+      }
+    }
+
+    // ---- 6. chemin : A* seulement pour les longs trajets (ROAM, HUNT, SEARCH, RETREAT) ; combat = direct ----
+    var pathRes = { path: [], nodes: 0 }, waypoint = null;
+    var dGoal = Math.hypot(goal[0] - ox, goal[1] - oy);
+    var needPath = !!grid && ((st === "ROAM" || st === "HUNT" || st === "SEARCH" || st === "RETREAT" || st === "GAS") ? dGoal > 320 : !wallFree(state, ox, oy, ownRad, step, Math.atan2(goal[1] - oy, goal[0] - ox) * R2D, 12));
+    if (needPath) {
+      try { pathRes = findPath(grid, ox, oy, goal[0], goal[1], gas); } catch (_) { pathRes = { path: [], nodes: 0 }; }
+      waypoint = smoothWaypoint(grid, ox, oy, ownRad, pathRes.path);
+    }
+    var navGoal = waypoint ? waypoint : goal;
+    // but dans un danger fixe du decor : on le sort
+    if (hz.length) {
+      for (i = 0; i < hz.length; i++) {
+        var HK = hz[i];
+        if (HK.moving) continue;
+        if (Math.hypot(navGoal[0] - HK.x, navGoal[1] - HK.y) < HK.r + 120) {
+          var hax = ox - HK.x, hay = oy - HK.y, hal = Math.hypot(hax, hay) || 1;
+          navGoal = [HK.x + hax / hal * (HK.r + 240), HK.y + hay / hal * (HK.r + 240)];
+        }
+      }
+    }
+
+    // ---- 7. direction : lissage (pas de tremblement) + anti-blocage ----
+    var wantAng = Math.atan2(navGoal[1] - oy, navGoal[0] - ox) * R2D;
+    if (!isFinite(wantAng)) wantAng = tgtRef ? Math.atan2(tgtRef.y - oy, tgtRef.x - ox) * R2D : ((now / 100) % 360);
+    if (!isFinite(wantAng)) wantAng = 0;
+    wantAng = norm360(wantAng);
+    // anti-blocage : peu de mouvement pendant > 450 ms alors qu'un but existe -> changer de sens de strafe, une fois
+    try {
+      var lm = state.__vbBrLast;
+      if (lm && now - lm.t > 450 && now - lm.t < 1100 && Math.hypot(ox - lm.x, oy - lm.y) < 22) {
+        if (!state.__vbUnstickT || now - state.__vbUnstickT > 900) {
+          state.__vbUnstickT = now;
+          strafeDir = -strafeDir;
+          orbitDir = -orbitDir;
+          why += " | deblocage: sens de strafe inverse";
+        }
+      }
+      if (!lm || Math.hypot(ox - lm.x, oy - lm.y) >= 22 || now - lm.t > 1100) state.__vbBrLast = { x: ox, y: oy, t: now };
+    } catch (_) {}
+    var lastAng = lastState2.ang, ang = wantAng;
+    if (typeof lastAng === "number" && isFinite(lastAng)) {
+      var dA = ((wantAng - lastAng + 540) % 360) - 180;
+      var maxTurn = st === "RETREAT" || st === "FIGHT" ? opts.maxTurnFast : opts.maxTurn;
+      if (dA > maxTurn) dA = maxTurn; else if (dA < -maxTurn) dA = -maxTurn;
+      ang = norm360(lastAng + dA);
+    }
+    // mur / danger sur la direction lissee : petit ecart autour, sinon freeAngle complet
+    if (!(wallFree(state, ox, oy, ownRad, step, ang, 12) && hazardFree(hz, ox, oy, ownRad, step, ang, 12))) {
+      var offs2 = [12, -12, 25, -25, 40, -40, 60, -60];
+      var foundA = null;
+      for (i = 0; i < offs2.length; i++) {
+        var ca = norm360(ang + offs2[i]);
+        if (wallFree(state, ox, oy, ownRad, step, ca, 12) && hazardFree(hz, ox, oy, ownRad, step, ca, 12)) { foundA = ca; break; }
+      }
+      if (foundA == null) foundA = norm360(freeAngle(state, hz, ox, oy, ownRad, step, ang, 18));
+      ang = foundA;
+    }
+    lastState2.ang = ang;
+    var cands = [ang];
+    var offs3 = [15, -15, 35, -35, 60, -60];
+    for (i = 0; i < offs3.length; i++) cands.push(norm360(ang + offs3[i]));
+    // penalite de proximite (planificateur) : barriere douce autour des ennemis proches
+    var near = [];
+    for (i = 0; i < known.length; i++) {
+      var NK = known[i];
+      var bw = bandOf(NK, wantDist(NK));
+      near.push({ x: NK.x, y: NK.y, r: bw[0] + 100, pen: 500 });
+    }
+    // point de visee anticipe pour la meilleure cible
+    var aim = null, targetId = null;
+    if (best) {
+      aim = predictAim(state, best, orng);
+      targetId = best.id; lastTarget = best.id; lastT = now;
+    }
+    var dtSrc = best || farTgt || null;
+    var dbgT = dtSrc ? { id: dtSrc.id, type: best ? best.type : "hunt", score: best ? r1(best.score) : 0, d: dtSrc.d, want: wantDist(dtSrc), band: bandOf(dtSrc, wantDist(dtSrc)),
+      range: dtSrc.range || 0, x: dtSrc.x, y: dtSrc.y, vx: dtSrc.vx || 0, vy: dtSrc.vy || 0, hpFrac: dtSrc.hpFrac, visible: dtSrc.visible !== false, los: !!losOk } : null;
+    if (dbgT && targetId == null) targetId = dbgT.id;
+    return { ang: ang, goal: [goal[0], goal[1]], navGoal: [navGoal[0], navGoal[1]], weight: 0.15, cands: cands, mode: mode,
+      cls: orng >= 1600 ? "long" : (orng <= 600 ? "melee" : "short"), known: known.length, near: near, hazards: hz.length,
+      orng: orng, orngSrc: state.__vbOwnSrc || "defaut", dbgT: dbgT, brain: true, state: st, aura: aura, why: why, fire: fire,
+      targetId: targetId, aim: aim, targetType: best ? best.type : (farTgt ? "hunt" : null), pathLen: pathRes.path.length, nodes: pathRes.nodes, targets: scored };
+  }
+
+  return { plan: plan, opts: opts, CFG: DEFAULTS, auraOf: auraOf, scoreTargets: scoreTargets, losFree: losFree,
+    findPath: findPath, smoothWaypoint: smoothWaypoint, normMode: normMode, norm360: norm360,
+    reset: function () { memory = {}; lastTarget = null; lastT = 0; lastState = null; patrol = { goal: null, idx: -1, t: 0 }; lastState2 = { ang: null }; strafeDir = 1; orbitDir = 1; },
+    patrol: function () { return patrol; } };
+})();
