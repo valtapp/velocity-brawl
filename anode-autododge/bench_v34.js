@@ -37,7 +37,7 @@ globalThis.NativeFunction = function (addr) {
   };
 };
 
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[5-9]|3[0-9]|4[0-6]) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[5-9]|3[0-9]|4[0-7]) : moteur de dodge/);
 if (!m) throw new Error('moteur introuvable');
 new Function(src.slice(m.index))();
 const T = globalThis.__VB_TEST, E = T.ENG, AIM = globalThis.__VB_AIM, BRAIN = globalThis.__VB_BRAIN;
