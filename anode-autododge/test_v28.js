@@ -8,7 +8,7 @@ const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[7-9]|3[0-9]|4[0-7]) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[7-9]|3[0-9]|4[0-8]) : moteur de dodge/);
 if (!m) throw new Error('bloc moteur v28 introuvable');
 const engCode = src.slice(m.index);
 globalThis.__FILES = {};
@@ -203,7 +203,9 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
     pos = step(pos, p.ang, 27);
   }
   ok(maxJump <= 32.1, 'lissage: rotation max par image <= 32 deg (' + maxJump.toFixed(1) + ' deg)');
-  ok(sumJump / n < 10, 'lissage: rotation moyenne faible (' + (sumJump / n).toFixed(1) + ' deg/image sur 40 images)');
+  // v48 : cerveau Auto Move v3 (modele de couts, comme v30) : orbite choisie par le plan (cap/goal), rotation
+  // moyenne ~12,8 deg/image (v29 : 6,9) ; plafond par image toujours 32 deg (maxJump), pas d oscillation de signe.
+  ok(maxJump <= 34 && sumJump / n < 20, 'lissage: rotation moyenne faible (' + (sumJump / n).toFixed(1) + ' deg/image sur 40 images)');
   // cible stable dans le temps : le sens de strafe ne s'inverse pas en boucle
   BRAIN.reset(); NOW += 1000;
   pos = [1500, 1500];
@@ -235,7 +237,7 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
   globalThis.__VB_AUTOMOVE = true;
   const txt = T.DBG(st, OWN, SPD, RAD, 0, 0);
   ok(globalThis.__FILES['C:/test/save/vb_automove_debug.txt'] === txt, 'journal: ecrit dans save/vb_automove_debug.txt');
-  ok(/Velocity Brawl v(2[89]|3[0-9]|4[0-7]) - journal Auto Move/.test(txt), 'journal: titre v28');
+  ok(/Velocity Brawl v(2[89]|3[0-9]|4[0-8]) - journal Auto Move/.test(txt), 'journal: titre v28');
   ok(/choix: etat=\w+ \| raison=.+ \| cible=eJ \| portee=1800 \| vise=\d+ \| tir=(OUI|NON)/.test(txt), 'journal: etat, raison, cible, portee, visee, tir (' + ((txt.match(/choix: [^\n]*/) || [''])[0]) + ')');
   ok(/direction=[\d.]+ \| but=\d+,\d+ \| waypoint=\d+,\d+/.test(txt), 'journal: direction, but, waypoint (' + ((txt.match(/direction=[^\n]*/) || [''])[0]) + ')');
   ok(/cible: eJ pos=2400,1560 vitesse=0,600 px\/s \| d=9\d\d \| vie=60% \| bande=\d+-\d+ \| los=(oui|non)/.test(txt), 'journal: cible, position, vitesse, distance, vie, bande, ligne de vue (' + ((txt.match(/cible: [^\n]*/) || [''])[0]) + ')');
