@@ -1,7 +1,7 @@
-// Tests v33 : Auto Move au clic simple (carte "Auto Move", sans page), Auto Farm BRF supprime,
+// Tests v34 : Auto Move au clic simple (carte "Auto Move", sans page), Auto Farm BRF supprime,
 // Auto Dodge supprime (page + entree) et moteur fige sur Anode + Velocity (save/vb_engine.txt = both),
 // veilleur d'interface allege (menu ouvert seulement, 10 Hz), moteur allege (scan partage, A* cache, journal sur demande).
-// Usage : node test_v33.js <libflint_v33.js>
+// Usage : node test_v34.js <libflint_v34.js>
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
 let NOW = 1700000000000;
@@ -11,38 +11,38 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
 
 // ---------- 0. structure du JS ----------
 {
-  ok(/\/\/ ===== Velocity Brawl v33 : moteur de dodge/.test(src), 'v33: en-tete moteur v33');
-  ok(/Velocity Brawl v33 - journal Auto Move \(1 maj\/s\)/.test(src), 'v33: journal Auto Move (sans BRF)');
-  ok(src.indexOf('__VB_FARM') < 0, 'v33: plus aucune reference a __VB_FARM');
-  ok(src.indexOf('vb_farm') < 0 && src.indexOf('farm_v26') < 0 && src.indexOf('__VB_FARM_TICK') < 0, 'v33: plus de fichier ni de tick Auto Farm');
-  ok(src.indexOf('"Auto Move BRF"') < 0 && src.indexOf('"Auto Farm BRF"') < 0, 'v33: plus de carte "Auto Move BRF" ni "Auto Farm BRF"');
-  ok(src.indexOf('// ===== Velocity Brawl v28 : Auto Move "BRF" (__VB_BRAIN) =====') >= 0, 'v33: cerveau v28 conserve');
-  ok(src.indexOf('// ===== VB v29 : relire l\'etat reel de chaque fonction') >= 0, 'v33: synchro des cartes en place');
+  ok(/\/\/ ===== Velocity Brawl v34 : moteur de dodge/.test(src), 'v34: en-tete moteur v34/v34');
+  ok(/Velocity Brawl v34 - journal Auto Move \(1 maj\/s\)/.test(src), 'v34: journal Auto Move (sans BRF)');
+  ok(src.indexOf('__VB_FARM') < 0, 'v34: plus aucune reference a __VB_FARM');
+  ok(src.indexOf('vb_farm') < 0 && src.indexOf('farm_v26') < 0 && src.indexOf('__VB_FARM_TICK') < 0, 'v34: plus de fichier ni de tick Auto Farm');
+  ok(src.indexOf('"Auto Move BRF"') < 0 && src.indexOf('"Auto Farm BRF"') < 0, 'v34: plus de carte "Auto Move BRF" ni "Auto Farm BRF"');
+  ok(src.indexOf('// ===== Velocity Brawl v28 : Auto Move "BRF" (__VB_BRAIN) =====') >= 0, 'v34: cerveau v28 conserve');
+  ok(src.indexOf('// ===== VB v29 : relire l\'etat reel de chaque fonction') >= 0, 'v34: synchro des cartes en place');
   // cartes
-  const ci = src.indexOf('// ===== VB v29/v33 : carte Auto Move');
-  ok(ci > 0, 'v33: bloc carte Auto Move present');
+  const ci = src.indexOf('// ===== VB v29/v34 : carte Auto Move');
+  ok(ci > 0, 'v34: bloc carte Auto Move present');
   const seg = src.slice(ci, ci + 800);
-  ok(seg.indexOf('name: "Auto Move", category: "Combat"') >= 0, 'v33: carte "Auto Move" (Combat)');
-  ok(seg.indexOf('globalThis.__VB_SET_AUTOMOVE(!globalThis.__VB_AUTOMOVE)') >= 0, 'v33: carte Auto Move -> bascule directe du flag');
-  ok(seg.indexOf('return !!globalThis.__VB_AUTOMOVE') >= 0, 'v33: carte Auto Move -> etat relu dans le vrai flag');
-  ok(/_obj_3087\.push\(\{\n\s+name: "Auto Move"[\s\S]{0,400}\}\);/.test(src), 'v33: la carte Auto Move est la seule carte Velocity ajoutee');
+  ok(seg.indexOf('name: "Auto Move", category: "Combat"') >= 0, 'v34: carte "Auto Move" (Combat)');
+  ok(seg.indexOf('globalThis.__VB_SET_AUTOMOVE(!globalThis.__VB_AUTOMOVE)') >= 0, 'v34: carte Auto Move -> bascule directe du flag');
+  ok(seg.indexOf('return !!globalThis.__VB_AUTOMOVE') >= 0, 'v34: carte Auto Move -> etat relu dans le vrai flag');
+  ok(/_obj_3087\.push\(\{\n\s+name: "Auto Move"[\s\S]{0,400}\}\);/.test(src), 'v34: la carte Auto Move est la seule carte Velocity ajoutee');
   // Auto Dodge retire
-  ok(src.indexOf('_obj_3087.push(_obj_3088, _obj_3089, _obj_3100,') >= 0, 'v33: Auto Dodge retire de la liste du menu');
-  ok(src.indexOf('r0["Auto Dodge"] = r1;') < 0, 'v33: plus aucune page Auto Dodge dans la table des sous-pages');
-  ok(src.indexOf('// ===== VB v30 : page Auto Dodge') < 0 && src.indexOf('// ===== VB v32 : pages Auto Dodge') < 0, 'v33: page Auto Dodge retiree');
-  ok(src.indexOf('__VB_AD_REFRESH') < 0 && src.indexOf('__VB_V32') < 0, 'v33: plus de pages v32 ni de rappel __VB_AD_REFRESH');
-  ok(src.indexOf('// VB v33 : page Auto Dodge supprimee') >= 0, 'v33: marqueur de suppression de la page');
+  ok(src.indexOf('_obj_3087.push(_obj_3088, _obj_3089, _obj_3100,') >= 0, 'v34: Auto Dodge retire de la liste du menu');
+  ok(src.indexOf('r0["Auto Dodge"] = r1;') < 0, 'v34: plus aucune page Auto Dodge dans la table des sous-pages');
+  ok(src.indexOf('// ===== VB v30 : page Auto Dodge') < 0 && src.indexOf('// ===== VB v32 : pages Auto Dodge') < 0, 'v34: page Auto Dodge retiree');
+  ok(src.indexOf('__VB_AD_REFRESH') < 0 && src.indexOf('__VB_V32') < 0, 'v34: plus de pages v32 ni de rappel __VB_AD_REFRESH');
+  ok(src.indexOf('// VB v34 : page Auto Dodge supprimee') >= 0, 'v34: marqueur de suppression de la page');
   // moteur fige
-  ok(src.indexOf('// ===== Velocity Brawl v33 : moteur d\'esquive fige sur la fusion Anode + Velocity =====') >= 0, 'v33: bloc moteur fige present');
+  ok(src.indexOf('// ===== Velocity Brawl v34 : moteur d\'esquive fige sur la fusion Anode + Velocity =====') >= 0, 'v34: bloc moteur fige present');
   // veilleur
-  ok(src.indexOf('// ===== VB v33 : veilleur d\'interface allege') >= 0, 'v33: veilleur allege present');
-  ok(src.indexOf("// ===== VB v30 : veilleur d'interface") < 0, 'v33: ancien veilleur retire');
+  ok(src.indexOf('// ===== VB v34 : veilleur d\'interface allege') >= 0, 'v34: veilleur allege present');
+  ok(src.indexOf("// ===== VB v30 : veilleur d'interface") < 0, 'v34: ancien veilleur retire');
   // grille v30 : regression v31 (_c2607) et methode CONFIGURATION
   const gs0 = src.indexOf('  function fn_createModMenuCategories_0x701b4735ba90(a0) {');
   const ge0 = src.indexOf('\n  function fn_b4733e460() {', gs0);
   const grid0 = src.slice(gs0, ge0);
-  ok(grid0.indexOf('self._c2607') < 0, 'v33: la grille n ecrase pas _c2607');
-  ok(src.indexOf('  _obj_2724._c2607 = fn_b47346a10;') >= 0, 'v33: methode _c2607 de CONFIGURATION intacte');
+  ok(grid0.indexOf('self._c2607') < 0, 'v34: la grille n ecrase pas _c2607');
+  ok(src.indexOf('  _obj_2724._c2607 = fn_b47346a10;') >= 0, 'v34: methode _c2607 de CONFIGURATION intacte');
 }
 
 // ---------- 1. moteur d'esquive fige sur "both" + save/vb_engine.txt force ----------
@@ -60,7 +60,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   globalThis.Config = { configPath: 'C:/test/save/configp.config' };
   delete globalThis.__VB_ENGINE;
   globalThis.__VB_SET_ENG = null;
-  const a = src.indexOf("// ===== Velocity Brawl v33 : moteur d'esquive fige sur la fusion Anode + Velocity =====");
+  const a = src.indexOf("// ===== Velocity Brawl v34 : moteur d'esquive fige sur la fusion Anode + Velocity =====");
   const b = src.indexOf('\n})();', a) + '\n})();'.length;
   new Function(src.slice(a, b))();
   ok(globalThis.__VB_ENGINE === 'both', 'moteur: "both" (Anode + Velocity) au demarrage');
@@ -79,7 +79,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   globalThis.FrameTicks = [];
   const mod = { _c2562: null, _c2566: null, __vbMenuV30: { syncAll: function () { sync++; } } };
   globalThis.ModMenuUI = { _c1339: mod };
-  const a = src.indexOf("// ===== VB v33 : veilleur d'interface allege");
+  const a = src.indexOf("// ===== VB v34 : veilleur d'interface allege");
   const b = src.indexOf('\n})();', a) + '\n})();'.length;
   new Function(src.slice(a, b))();
   const tick = globalThis.__VB_UI_TICK;
@@ -213,7 +213,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   ok(FrameTicks.length === 1, 'grille: ancien tick retire quand la grille change (' + FrameTicks.length + ')');
 }
 
-// ---------- 4. moteur v33 : fusion par defaut, scan partage, dangers reutilises, A* en cache, journal sur demande ----------
+// ---------- 4. moteur v34 : fusion par defaut, scan partage, dangers reutilises, A* en cache, journal sur demande ----------
 {
   globalThis.__FILES = {};
   globalThis.__READS = {};
@@ -229,9 +229,9 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   globalThis.Config = { configPath: 'C:/test/save/configp.config', _c223: false };
   delete globalThis.__VB_ENGINE;
   delete globalThis.__VB_DEBUG;
-  const m = src.match(/\/\/ ===== Velocity Brawl v33 : moteur de dodge/);
-  if (!m) throw new Error('bloc moteur v33 introuvable');
-  new Function(src.slice(m.index) + '\n//# sourceURL=engine_v33.js')();
+  const m = src.match(/\/\/ ===== Velocity Brawl v34 : moteur de dodge/);
+  if (!m) throw new Error('bloc moteur v34 introuvable');
+  new Function(src.slice(m.index) + '\n//# sourceURL=engine_v34.js')();
   const T = globalThis.__VB_TEST;
   const BRAIN = globalThis.__VB_BRAIN;
   const OWN = [450, 450], SPD = 800, RAD = 40;
@@ -253,7 +253,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   ok(filesWritten.indexOf('C:/test/save/vb_automove_debug.txt') < 0, 'journal: vb_automove_debug.txt non ecrit sans demande');
   // DBG explicite (tests) force l ecriture
   const txt = T.DBG(st, OWN, SPD, RAD, 0, 0);
-  ok(/Velocity Brawl v33 - journal Auto Move \(1 maj\/s\)/.test(txt), 'journal: DBG force -> titre v33 Auto Move');
+  ok(/Velocity Brawl v34 - journal Auto Move \(1 maj\/s\)/.test(txt), 'journal: DBG force -> titre v34 Auto Move');
   ok(globalThis.__FILES['C:/test/save/vb_automove_debug.txt'] === txt, 'journal: DBG force -> fichier ecrit');
   // debug demande par flag global : 1 mise a jour par seconde au plus
   NOW += 2000;
@@ -261,7 +261,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   ok(txtA === '', 'journal: toujours rien sans demande (meme apres 1 s)');
   globalThis.__VB_DEBUG = true; globalThis.__VB_DEBUG_RESET();
   const txtB = globalThis.__VB_DBG_FLUSH__(st, OWN, SPD, RAD, 0, 0);
-  ok(typeof txtB === 'string' && txtB.indexOf('Velocity Brawl v33 - journal Auto Move') >= 0, 'journal: __VB_DEBUG=true -> journal ecrit');
+  ok(typeof txtB === 'string' && txtB.indexOf('Velocity Brawl v34 - journal Auto Move') >= 0, 'journal: __VB_DEBUG=true -> journal ecrit');
   NOW += 300;
   const txtC = globalThis.__VB_DBG_FLUSH__(st, OWN, SPD, RAD, 0, 0);
   ok(txtC === txtB, 'journal: moins de 1 s -> pas de nouvelle ecriture (texte en cache)');
@@ -302,7 +302,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   globalThis.__VB_AUTOMOVE = true;
   T.DODGE(st2, null, null, [1500, 1500], SPD, RAD, CFG);
   const p1 = BRAIN.pathStats();
-  NOW += 1;
+  NOW += 60; // v34 : plan Auto Move a 20 Hz (50 ms), chemin A* encore en cache (< 300 ms)
   T.DODGE(st2, null, null, [1500, 1500], SPD, RAD, CFG);
   const p2 = BRAIN.pathStats();
   ok(p2.plan === 2, 'A*: 2 plans appeles (' + p2.plan + ')');
