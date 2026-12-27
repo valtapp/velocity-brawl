@@ -8,7 +8,7 @@ const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[6-9]|3[0-9]|4[0-8]) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[6-9]|3[0-9]|4[0-9]) : moteur de dodge/);
 if (!m) throw new Error('bloc moteur v27 introuvable');
 const engCode = src.slice(m.index);
 globalThis.__FILES = {};
@@ -46,9 +46,9 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
 
 // ---------- 0. structure ----------
 {
-  ok(/\/\/ ===== Velocity Brawl v(2[7-9]|3[0-9]|4[0-8]) : Auto Move "BRF" \(__VB_BRAIN\) =====/.test(src), 'v27: cerveau v27/v28 en place');
+  ok(/\/\/ ===== Velocity Brawl v(2[7-9]|3[0-9]|4[0-9]) : Auto Move "BRF" \(__VB_BRAIN\) =====/.test(src), 'v27: cerveau v27/v28 en place');
   ok(src.indexOf('function collectEnemies') >= 0 && /addFrom\(AST\._c2915, APFX \+ "\._c2915", false\)/.test(src), 'v27: lecture de vr_405._c2915 ajoutee');
-  ok(/Velocity Brawl v(2[7-9]|3[0-9]|4[0-8]) - journal Auto Move/.test(src), 'v27: journal Auto Move BRF v27/v28');
+  ok(/Velocity Brawl v(2[7-9]|3[0-9]|4[0-9]) - journal Auto Move/.test(src), 'v27: journal Auto Move BRF v27/v28');
   ok(src.indexOf('hasModRef') >= 0, 'v27: entrees du mod {target, position, _c2916} acceptees');
 }
 
@@ -173,7 +173,7 @@ function step(pos, ang, d) { const a = ang * Math.PI / 180; return [pos[0] + Mat
   globalThis.__VB_AUTOMOVE = true;
   const txt = T.DBG(st, OWN, SPD, RAD, 0, 0);
   ok(globalThis.__FILES['C:/test/save/vb_automove_debug.txt'] === txt, 'journal: ecrit dans save/vb_automove_debug.txt');
-  ok(/Velocity Brawl v(2[7-9]|3[0-9]|4[0-8]) - journal Auto Move/.test(txt), 'journal: titre v27/v28');
+  ok(/Velocity Brawl v(2[7-9]|3[0-9]|4[0-9]) - journal Auto Move/.test(txt), 'journal: titre v27/v28');
   ok(/BRF: etat=\w+ \| killaura=/.test(txt), 'journal: etat + killaura');
   ok(/choix: etat=\w+ \| raison=.+ \| cible=eJ/.test(txt), 'journal: raison du choix + cible (' + ((txt.match(/choix: [^\n]*/) || [''])[0]) + ')');
   ok(/direction=[\d.]+ \| but=\d+,\d+ \| waypoint=\d+,\d+/.test(txt), 'journal: direction, but, waypoint (' + ((txt.match(/direction=[^\n]*/) || [''])[0]) + ')');

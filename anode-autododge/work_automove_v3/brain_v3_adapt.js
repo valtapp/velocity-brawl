@@ -246,7 +246,8 @@ var __VB_BRAIN = (function () {
   function profileOf(name) {
     var k = bkey(name);
     if (!k) return null;
-    return BRAWLS[k] || null;
+    // v49 : protege contre les cles du prototype (constructor, toString...) : seul un vrai profil compte
+    return Object.prototype.hasOwnProperty.call(BRAWLS, k) ? BRAWLS[k] : null;
   }
   // Type d'ennemi : table par brawler, sinon drapeaux du jeu, sinon portee lue. "" si aucune info.
   function enemyTypeOf(t) {
@@ -756,13 +757,15 @@ var __VB_BRAIN = (function () {
     if (_candN >= 48) return;
     var g = _cc.grid, ownRad = _cc.ownRad;
     var fc = fieldCache;
-    var tw = fc.tw || 80, th = fc.th || 80;
+    var fcValid = !!(fc.valid && fc.tw > 0 && fc.th > 0);
+    var tw = fcValid ? fc.tw : 80, th = fcValid ? fc.th : 80;
     var tix = Math.floor(x / TILE), tiy = Math.floor(y / TILE);
     if (tix < 0) tix = 0; else if (tix >= tw) tix = tw - 1;
     if (tiy < 0) tiy = 0; else if (tiy >= th) tiy = th - 1;
     var tid = tix * th + tiy;
-    var fcValid = fc.valid && fc.tw === tw && fc.th === th;
-    if (fcValid) { if (_fWall[tid]) return; }
+    // v49 : tableaux du champ (_fWall/_fBush/_fTerm/_fTermSet) valides seulement dans la boite inondee
+    var inBox = fcValid && tix >= fc.bx0 && tix <= fc.bx1 && tiy >= fc.by0 && tiy <= fc.by1;
+    if (inBox) { if (_fWall[tid]) return; }
     else if (g && E.blockedAt(g, x, y, ownRad)) return;
     var base = fieldCostAt(x, y);
     if (base < 0) {
@@ -771,7 +774,7 @@ var __VB_BRAIN = (function () {
       var ddx0 = x - _cc.ox, ddy0 = y - _cc.oy;
       base = Math.sqrt(ddx0 * ddx0 + ddy0 * ddy0) / TILE;
     }
-    if (kind === 1) base = _fTermSet[tid] ? _fTerm[tid] : tileTerm(tix, tiy);
+    if (kind === 1) base = (inBox && _fTermSet[tid]) ? _fTerm[tid] : tileTerm(tix, tiy);
     var dx = x - _cc.ox, dy = y - _cc.oy;
     var dl = Math.sqrt(dx * dx + dy * dy);
     var ux = dl > 1e-6 ? dx / dl : 0, uy = dl > 1e-6 ? dy / dl : 0;
@@ -781,7 +784,7 @@ var __VB_BRAIN = (function () {
     var gdx = x - _cc.goalX, gdy = y - _cc.goalY;
     var prog = (Math.sqrt(gdx * gdx + gdy * gdy) - _cc.dGoalTile) / TILE;
     var bush = 0;
-    if (kind !== 1 && _fBush[tid]) bush = -opts.wBush;
+    if (kind !== 1 && inBox && _fBush[tid]) bush = -opts.wBush;
     var pc = (lastPlanCode && planCode !== lastPlanCode) ? opts.planChange : 0;
     var risk = hits * opts.wHit + (mOk ? 0 : Math.max(0, opts.dodgeMargin - margin) * 0.2);
     // v3 : un candidat d'esquive ne doit pas exposer a un troisieme ennemi (somme ponderee au point vise)
@@ -838,6 +841,7 @@ var __VB_BRAIN = (function () {
   }
   // Prefiltre + precalcul : seuls les tirs et zones proches comptent ; positions par tick precalculees.
   function collectThreats(ox, oy, items, zones, ownRad, step) {
+    var i, t;
     _thrIN = 0; _thrZN = 0;
     var ticks = opts.dodgeHorizon | 0; if (ticks < 1) ticks = 1; if (ticks > 30) ticks = 30;
     _simTicks = ticks;
@@ -1265,11 +1269,13 @@ var __VB_BRAIN = (function () {
     } catch (_) {}
     // v3 : profil du brawler joue (table ou lecture du jeu) : classe, vitesse, sante
     var ownProf = ownName ? profileOf(ownName) : null;
+    if (ownProf && !ownProf.c) ownProf = null;
     var ownCls = ownProf ? ownProf.c : (orng <= 600 ? "melee" : (orng >= 1600 ? "long" : "mid"));
     if (ownCls === "thrower") ownCls = "mid";
-    var ownSpdEff = ownSpd > 0 ? ownSpd : (ownProf ? ownProf.s : opts.ownSpeedRef);
+    var ownSpdEff = ownSpd > 0 ? ownSpd : (ownProf && ownProf.s > 0 ? ownProf.s : opts.ownSpeedRef);
+    if (!(ownSpdEff > 0) || !isFinite(ownSpdEff)) ownSpdEff = opts.ownSpeedRef;
     var ownSpdFactor = 1 - (ownSpdEff - opts.ownSpeedRef) / 8000;
-    if (ownSpdFactor < 0.94) ownSpdFactor = 0.94; else if (ownSpdFactor > 1.06) ownSpdFactor = 1.06;
+    if (!(ownSpdFactor >= 0.94)) ownSpdFactor = 0.94; else if (ownSpdFactor > 1.06) ownSpdFactor = 1.06;
     var aimAng = aimAngleOf(state);
     var scored = scoreTargets(known, ox, oy, orng, grid, hp, now, aimAng);
     var best = null;

@@ -30,7 +30,7 @@ globalThis.NativeFunction = function (addr) {
     return 0;
   };
 };
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[5-9]|3[0-9]|4[0-8]) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[5-9]|3[0-9]|4[0-9]) : moteur de dodge/);
 new Function(src.slice(m.index))();
 const T = globalThis.__VB_TEST, E = T.ENG, AIM = globalThis.__VB_AIM, BRAIN = globalThis.__VB_BRAIN;
 const W = 30, H = 30; const grid = { __bounds: { w: W, h: H } };

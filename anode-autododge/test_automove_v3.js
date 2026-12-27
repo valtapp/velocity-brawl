@@ -25,7 +25,7 @@ globalThis.File = class {
 };
 globalThis.Config = { configPath: 'C:/test/save/configp.config', _c223: false };
 globalThis.__VB_ENGINE = 'velocity';
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[7-9]|3[0-9]|4[0-8]) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[7-9]|3[0-9]|4[0-9]) : moteur de dodge/);
 if (!m) throw new Error('bloc moteur introuvable');
 new Function(src.slice(m.index) + '\n//# sourceURL=' + file)();
 const BRAIN = globalThis.__VB_BRAIN;
