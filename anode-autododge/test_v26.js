@@ -1,10 +1,10 @@
-// Tests v26 : Auto Move BRF (__VB_BRAIN) remplace l'ancien Auto Move ; Auto Farm BRF (__VB_FARM) remplace
-// l'ancienne Auto Farm de la base. Usage : node test_v26.js <libflint_v26.js>
+// Tests v26 (adaptes v33) : Auto Move / cerveau __VB_BRAIN ; Auto Farm BRF retire en v33 (sections 6 et 7 retirees).
+// Usage : node test_v26.js <libflint_v33.js>
 const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[6-9]|3[0-2]) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[6-9]|3[0-3]) : moteur de dodge/);
 if (!m) throw new Error('bloc moteur v26 introuvable');
 const engCode = src.slice(m.index);
 globalThis.__FILES = {};
@@ -54,13 +54,13 @@ function plan(state, col, pos, spd, rad) {
   ok(globalThis.__VB_AUTOMOVE === true && globalThis.__FILES['C:/test/save/vb_automove.txt'] === 'on', 'remplace: activation -> vb_automove.txt = on');
   globalThis.__VB_SET_AUTOMOVE(false);
   ok(globalThis.__FILES['C:/test/save/vb_automove.txt'] === 'off', 'remplace: desactivation -> vb_automove.txt = off');
-  ok(T.MOVE === undefined && T.BRAIN === BRAIN && T.FARM === FARM, 'remplace: __VB_TEST expose BRAIN/FARM, plus MOVE');
+  ok(T.MOVE === undefined && T.BRAIN === BRAIN && T.FARM === undefined && globalThis.__VB_FARM === undefined && globalThis.__VB_FARM_TICK === undefined, 'remplace: __VB_TEST expose BRAIN seulement (Auto Farm retire en v33)');
   ok(src.indexOf('r2 = [-78, "Auto Farm"]') < 0, 'retire: bouton "Auto Farm" de la base enleve du menu');
   ok(/function fn_b489f4d30\(a0\) \{\n\s+return;/.test(src), 'retire: ouverture de l\'ancienne page Auto Farm neutralisee');
-  ok(src.indexOf('"Auto Move BRF"') >= 0 && src.indexOf('"Auto Farm BRF"') >= 0 && (src.indexOf('14 + 108 * 4') >= 0 || /\/\/ ===== VB v(29|30|32) : pages? Auto Dodge/.test(src)), 'menu: lignes Auto Move BRF + Auto Farm BRF (pas 108 px)');
-  ok(src.indexOf('__VB_SET_AUTOMOVE(!globalThis.__VB_AUTOMOVE)') >= 0 && src.indexOf('__VB_FARM.toggle()') >= 0, 'menu: interrupteurs branches sur les nouveaux modules');
+  ok(src.indexOf('name: "Auto Move", category: "Combat"') >= 0 && src.indexOf('"Auto Move BRF"') < 0 && src.indexOf('"Auto Farm BRF"') < 0, 'menu v33: carte Auto Move (sans BRF), plus d Auto Farm BRF');
+  ok(src.indexOf('__VB_SET_AUTOMOVE(!globalThis.__VB_AUTOMOVE)') >= 0 && src.indexOf('__VB_FARM.toggle()') < 0, 'menu v33: carte Auto Move branchee sur __VB_AUTOMOVE (clic simple)');
   ok(src.indexOf('move = __VB_BRAIN.plan(') >= 0 && src.indexOf('&& !globalThis.__VB_AUTOMOVE)') >= 0, 'hook: dispatch sur __VB_BRAIN, sortie anticipee inchangee');
-  ok(src.indexOf('__VB_FARM_TICK') >= 0, 'hook: tick Auto Farm branche dans __VB_DODGE');
+  ok(src.indexOf('__VB_FARM_TICK') < 0 && src.indexOf('__VB_FARM') < 0, 'hook v33: plus de tick Auto Farm dans __VB_DODGE');
 }
 
 // ---------- 1. score des cibles + ligne de vue (murs, marge 14 px) ----------
@@ -212,112 +212,15 @@ function plan(state, col, pos, spd, rad) {
   }
   globalThis.__VB_ENGINE = 'velocity';
   globalThis.__VB_AUTOMOVE = false;
-  // journal Auto Move BRF
+  // journal Auto Move
   const txt = T.DBG(st, OWN, SPD, RAD, 0, 0);
-  ok(/Velocity Brawl v(2[6-9]|3[0-2]) - journal Auto Move BRF/.test(txt), 'journal: titre v26/v27 Auto Move BRF');
+  ok(/Velocity Brawl v(2[6-9]|3[0-3]) - journal Auto Move \(1 maj\/s\)/.test(txt), 'journal: titre v26/v27 Auto Move');
   globalThis.__VB_AUTOMOVE = true;
   T.DODGE(st, null, null, OWN, SPD, RAD, CFG);
   const txt2 = T.DBG(st, OWN, SPD, RAD, 0, 0);
   ok(/BRF: etat=KILL \| killaura=/.test(txt2), 'journal: etat BRF + killaura notes (' + ((txt2.match(/BRF: [^\n]*/) || [''])[0]) + ')');
   ok(globalThis.__FILES['C:/test/save/vb_automove_debug.txt'] === txt2, 'journal: ecrit dans save/vb_automove_debug.txt');
   globalThis.__VB_AUTOMOVE = false;
-}
-
-// ---------- 6. Auto Farm BRF : cycle, flags, limites, stats ----------
-{
-  NOW = 1700000000000;
-  FARM.reset();
-  FARM.setConfig('maxMatches', 0); FARM.setConfig('maxMinutes', 0); FARM.setConfig('targetTrophies', 0);
-  globalThis.Config._c223 = false; globalThis.__VB_AUTOMOVE = false;
-  ok(FARM.start() === true && FARM.st.running && !FARM.st.paused, 'farm: start -> en marche');
-  ok(globalThis.Config._c223 === true && globalThis.__VB_AUTOMOVE === true, 'farm: flags actives (Auto Play Again + Auto Move)');
-  // pause / reprise
-  NOW += 10000;
-  ok(FARM.pause() === true && FARM.st.paused && globalThis.Config._c223 === false, 'farm: pause -> Auto Play Again coupe');
-  NOW += 20000;
-  ok(FARM.resume() === true && !FARM.st.paused && globalThis.Config._c223 === true, 'farm: reprise -> Auto Play Again rallume');
-  ok(Math.abs(FARM.elapsedMs(NOW) - 10000) < 1, 'farm: duree hors pause (' + FARM.elapsedMs(NOW) + ' ms)');
-  // arret : restaure les flags du joueur
-  ok(FARM.stop('MENU') === true && !FARM.st.running && FARM.st.stopReason === 'MENU', 'farm: stop -> arrete (raison MENU)');
-  ok(globalThis.Config._c223 === false && globalThis.__VB_AUTOMOVE === false, 'farm: stop -> flags du joueur restaures');
-  // toggle
-  ok(FARM.toggle() === true && FARM.st.running, 'farm: toggle -> demarre');
-  ok(FARM.toggle() === true && !FARM.st.running && FARM.st.stopReason === 'MENU', 'farm: toggle -> arrete (MENU)');
-  // debut / fin de manche comptes
-  FARM.reset(); globalThis.Config._c223 = false; globalThis.__VB_AUTOMOVE = false;
-  FARM.setConfig('maxMatches', 0); FARM.setConfig('maxMinutes', 0);
-  FARM.start();
-  const g = makeGrid(10, 10);
-  const inBattle = { _c1012: g, _c2920: true };
-  FARM.onTick(inBattle, NOW);
-  ok(FARM.st.matchesStarted === 1 && FARM.st.battleOn === true && FARM.st.matchesFinished === 0, 'farm: debut de manche compte (' + FARM.st.matchesStarted + ')');
-  FARM.onTick({}, NOW + 500);
-  ok(FARM.st.matchesFinished === 1 && FARM.st.battleOn === false, 'farm: fin de manche comptee (' + FARM.st.matchesFinished + ')');
-  // limite de matchs
-  FARM.reset(); globalThis.Config._c223 = false;
-  FARM.setConfig('maxMatches', 1);
-  FARM.start();
-  FARM.onTick(inBattle, NOW);
-  ok(FARM.st.matchesStarted === 1, 'farm: manche 1 comptee avant la limite');
-  NOW += 1100;
-  FARM.onTick(inBattle, NOW);
-  ok(!FARM.st.running && FARM.st.stopReason === 'MATCHES', 'farm: limite de matchs -> stop MATCHES (' + FARM.st.stopReason + ')');
-  // limite de minutes
-  FARM.reset(); globalThis.Config._c223 = false;
-  FARM.setConfig('maxMatches', 0); FARM.setConfig('maxMinutes', 1);
-  FARM.start(); NOW += 61000; FARM.onTick(null, NOW);
-  ok(!FARM.st.running && FARM.st.stopReason === 'TIME', 'farm: limite de minutes -> stop TIME (' + FARM.st.stopReason + ')');
-  // objectif de trophees
-  FARM.reset(); globalThis.Config._c223 = false;
-  FARM.setConfig('maxMinutes', 0); FARM.setConfig('targetTrophies', 500);
-  FARM.start(); NOW += 1100;
-  FARM.onTick({ trophies: 499 }, NOW);
-  ok(FARM.st.running === true, 'farm: trophees 499 < 500 -> continue');
-  NOW += 1100;
-  FARM.onTick({ trophies: 500 }, NOW);
-  ok(!FARM.st.running && FARM.st.stopReason === 'TARGET', 'farm: trophees 500 >= 500 -> stop TARGET (' + FARM.st.stopReason + ')');
-  FARM.setConfig('targetTrophies', 0);
-  // stats + sauvegarde JSON
-  FARM.reset(); globalThis.Config._c223 = false;
-  FARM.setConfig('maxMatches', 5); FARM.setConfig('maxMinutes', 30);
-  FARM.start();
-  FARM.onTick(inBattle, NOW);
-  FARM.onTick({}, NOW + 500);
-  const raw = globalThis.__FILES['C:/test/save/vb_farm_v26.json'];
-  let jo = null; try { jo = JSON.parse(raw); } catch (_) {}
-  ok(jo && jo.v === 1 && jo.cfg.maxMatches === 5 && jo.cfg.maxMinutes === 30 && jo.stats.matchesStarted === 1 && jo.stats.matchesFinished === 1,
-    'farm: etat JSON save/vb_farm_v26.json (cfg + stats)');
-  FARM.stop('API');
-  FARM.reset();
-  ok(FARM.load() === true && FARM.cfg.maxMatches === 5 && FARM.st.matchesStarted === 1, 'farm: relecture JSON -> reglages et stats');
-  FARM.setConfig('maxMatches', 0); FARM.setConfig('maxMinutes', 0);
-  // journal
-  const dbg = FARM.DBG({ _c1012: g });
-  ok(globalThis.__FILES['C:/test/save/vb_farm_v26_debug.txt'] === dbg, 'farm: journal save/vb_farm_v26_debug.txt');
-  ok(/etat=ARRETE/.test(dbg) && /limite matchs=/.test(dbg) && /Auto Move=OFF/.test(dbg) && /carte=10x10/.test(dbg), 'farm: journal etat, limites, flags, carte');
-  ok(FARM.battleActive(inBattle) === true && FARM.battleActive({}) === false && FARM.battleActive(null) === false, 'farm: detection de manche');
-}
-
-// ---------- 7. Auto Farm BRF : archetype de carte ----------
-{
-  // 10x10 = 100 tuiles : 20 buissons (20 %), 15 murs (15 %), 5 eau (5 %), 10 bloquees sans code
-  const codes = [];
-  for (let i = 0; i < 10; i++) codes.push([i, 0, 70], [i, 1, 70]);          // 20 buissons
-  for (let i = 0; i < 10; i++) codes.push([i, 2, 86], [i, 3, 86]);          // 20 murs ? 10+5 = 15 non : 20
-  for (let i = 0; i < 5; i++) codes.push([i, 4, 73]);                       // 5 eau
-  const g = makeGrid(10, 10, [], codes);
-  const a = FARM.mapArchetype(g);
-  ok(a.total === 100 && a.coded === 45, 'carte: total et tuiles codees (' + a.total + '/' + a.coded + ')');
-  ok(a.bushPct === 20 && a.wallPct === 20 && a.waterPct === 5, 'carte: pourcentages buissons/murs/eau (' + a.bushPct + '/' + a.wallPct + '/' + a.waterPct + ')');
-  ok(a.tags.indexOf('bushy') >= 0 && a.tags.indexOf('walls') >= 0 && a.tags.indexOf('wall-bounce') >= 0, 'carte: tags buissons + murs (' + a.tags.join(',') + ')');
-  ok(a.mid === 'bushy', 'carte: archetype principal bushy (' + a.mid + ')');
-  // carte ouverte : peu de murs -> open / snipers
-  const g2 = makeGrid(10, 10, [[0, 0], [1, 0]]);
-  const a2 = FARM.mapArchetype(g2);
-  ok(a2.tags.indexOf('open') >= 0 && a2.tags.indexOf('snipers') >= 0, 'carte: peu de murs -> open/snipers (' + a2.tags.join(',') + ')');
-  // sans carte
-  const a3 = FARM.mapArchetype(null);
-  ok(a3.tags.length === 1 && a3.tags[0] === 'mid-control', 'carte: sans grille -> mid-control');
 }
 
 console.log('pass=' + pass + ' fail=' + fail);
