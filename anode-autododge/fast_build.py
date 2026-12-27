@@ -150,12 +150,13 @@ def main():
             nm = (extra_prefix.rstrip("/") + "/" + fn).encode("utf-8")
             with open(os.path.join(extra_dir, fn), "rb") as f:
                 data = f.read()
+            hdr_start = pos
             pad = align_pad(pos, 30 + len(nm), 0, ALIGN_DEFAULT)
             extra = b"\x00" * pad
             w(struct.pack("<4sHHHHHIIIHH", b"PK\x03\x04", 20, 0, 0, 0, 0, zlib.crc32(data) & 0xFFFFFFFF, len(data), len(data), len(nm), len(extra)))
             w(nm)
             w(extra)
-            lo = pos - len(data)
+            lo = hdr_start
             w(data)
             new_cd.append(dict(vm=(3 << 8) | 20, vn=20, flags=0, method=0, time=0, date=0, crc=zlib.crc32(data) & 0xFFFFFFFF, csize=len(data), usize=len(data), name=nm, cdx=b"", comment=b"", ia=0, ea=0o100644 << 16, lo=lo))
             added += 1

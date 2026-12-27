@@ -4,7 +4,7 @@ const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[6-9]|3[0-4]) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[6-9]|3[0-5]) : moteur de dodge/);
 if (!m) throw new Error('bloc moteur v26 introuvable');
 const engCode = src.slice(m.index);
 globalThis.__FILES = {};
@@ -57,7 +57,7 @@ function plan(state, col, pos, spd, rad) {
   ok(T.MOVE === undefined && T.BRAIN === BRAIN && T.FARM === undefined && globalThis.__VB_FARM === undefined && globalThis.__VB_FARM_TICK === undefined, 'remplace: __VB_TEST expose BRAIN seulement (Auto Farm retire en v33)');
   ok(src.indexOf('r2 = [-78, "Auto Farm"]') < 0, 'retire: bouton "Auto Farm" de la base enleve du menu');
   ok(/function fn_b489f4d30\(a0\) \{\n\s+return;/.test(src), 'retire: ouverture de l\'ancienne page Auto Farm neutralisee');
-  ok(src.indexOf('name: "Auto Move", category: "Combat"') >= 0 && src.indexOf('"Auto Move BRF"') < 0 && src.indexOf('"Auto Farm BRF"') < 0, 'menu v33: carte Auto Move (sans BRF), plus d Auto Farm BRF');
+  ok(src.indexOf('name: "Auto Move", category: "Battle"') >= 0 && src.indexOf('"Auto Move BRF"') < 0 && src.indexOf('"Auto Farm BRF"') < 0, 'menu v33: carte Auto Move (sans BRF), plus d Auto Farm BRF');
   ok(src.indexOf('__VB_SET_AUTOMOVE(!globalThis.__VB_AUTOMOVE)') >= 0 && src.indexOf('__VB_FARM.toggle()') < 0, 'menu v33: carte Auto Move branchee sur __VB_AUTOMOVE (clic simple)');
   ok(src.indexOf('move = __VB_BRAIN.plan(') >= 0 && src.indexOf('&& !globalThis.__VB_AUTOMOVE)') >= 0, 'hook: dispatch sur __VB_BRAIN, sortie anticipee inchangee');
   ok(src.indexOf('__VB_FARM_TICK') < 0 && src.indexOf('__VB_FARM') < 0, 'hook v33: plus de tick Auto Farm dans __VB_DODGE');
@@ -214,7 +214,7 @@ function plan(state, col, pos, spd, rad) {
   globalThis.__VB_AUTOMOVE = false;
   // journal Auto Move
   const txt = T.DBG(st, OWN, SPD, RAD, 0, 0);
-  ok(/Velocity Brawl v(2[6-9]|3[0-4]) - journal Auto Move \(1 maj\/s\)/.test(txt), 'journal: titre v26/v27 Auto Move');
+  ok(/Velocity Brawl v(2[6-9]|3[0-5]) - journal Auto Move \(1 maj\/s\)/.test(txt), 'journal: titre v26/v27 Auto Move');
   globalThis.__VB_AUTOMOVE = true;
   T.DODGE(st, null, null, OWN, SPD, RAD, CFG);
   const txt2 = T.DBG(st, OWN, SPD, RAD, 0, 0);
