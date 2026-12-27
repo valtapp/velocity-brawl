@@ -5,15 +5,6 @@
 # v49 : retouche menu sur la v47 : plus de libelles sous les onglets, onglets 54x20 espaces de 112
 #   (x = -325, -213, -101, 11, 123, 235, y = -208), loupe/Recherche et fleche/Retour a y = -202,
 #   en-tete a y = -180. Cerveau Auto Move v3 (work_automove_v3/brain_v3_adapt.js) dans le moteur.
-# v49 : retouche visuelle seule des PNG de la v45 (qui s affichent mais trop grands) :
-#   - onglets PNG 46x18 (au lieu de 100x40), x = -360, -260, -160, -60, 40, 140, y = -208 ;
-#     le widget image dessine ~1,8x la taille demandee -> ~83x32 unites par onglet, espaces de 100 ;
-#   - libelle texte sous chaque onglet (nom complet, vert si actif, clair sinon) ;
-#   - loupe PNG 17x18 a (348, -206) + libelle "Recherche" .34 a (278, -206) ;
-#   - fleche retour PNG 17x18 a (-390, -206) + libelle "Retour" .34 a (-344, -206) ;
-#   - en-tete a y = -170 (place pour les libelles sous les onglets) ;
-#   - ligne de diagnostic a l ecran retiree (helpers __VB_V49_DIAGSTR / __VB_V49_REPORT conserves) ;
-#   - tout le reste de la v45 est conserve (PNG ecrits par FsUtil sans Java, repli cartes v40, recherche...).
 # v40 : recherche visible (bouton loupe en carte _c1564, pave de lettres A-Z + Retour/Effacer/OK, champ de saisie
 # v40 : recherche visible (bouton loupe en carte _c1564, pave de lettres A-Z + Retour/Effacer/OK, champ de saisie
 #   du jeu _c1560 pour la vraie saisie clavier, etiquette du texte cherche + nombre de mods, filtre combine avec

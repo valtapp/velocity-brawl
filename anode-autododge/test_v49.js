@@ -1,7 +1,7 @@
-// Tests v49 (base v49 + menu v49 + Auto Move v3 repare + repli v29) : PNG de Valt en base64 ecrits par FsUtil (sans Java) + retouche visuelle v49 : onglets
-// 46x18 espaces de 100 (x = -360..140, y = -208) pour tenir cote a cote, libelle texte sous chaque onglet,
-// loupe 17x18 + libelle Recherche .34, fleche retour 17x18 + libelle Retour .34, en-tete y -170, plus de ligne
-// de diagnostic a l ecran, repli cartes v40
+// Tests v49 (base v49 + menu v49 + Auto Move v3 repare + repli v29) : PNG de Valt en base64 ecrits par FsUtil (sans Java) + menu v49 :
+// onglets PNG 54x20 espaces de 112 (x = -325, -213, -101, 11, 123, 235, y = -208) sans libelle texte (label null),
+// loupe PNG 17x18 a (348, -202) + libelle Recherche .34 a (278, -202), fleche retour PNG 17x18 a (-390, -202) + libelle Retour .34 a (-344, -202),
+// en-tete a y -180, plus de ligne de diagnostic a l ecran, repli cartes v40
 // conserve (onglets categories en cartes _c1564 rattachees au panneau, Auto Dodge ameliore, Auto Move ameliore,
 // cerveau v29, cartes, perf v34).
 // Section 10 : structure du bloc aimbot v26 (prediction analytique, table 20 brawlers, correction de mur, score
@@ -17,8 +17,8 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
 
 // ---------- 0. structure du JS ----------
 {
-  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/.test(src), 'v36: en-tete moteur fige v36/v37');
-  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]) : moteur de dodge/.test(src), 'v36: en-tete moteur v36/v37');
+  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]|5[0-9]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/.test(src), 'v36: en-tete moteur fige v36/v37');
+  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]|5[0-9]) : moteur de dodge/.test(src), 'v36: en-tete moteur v36/v37');
   ok(src.indexOf('var __VB_TUNE = { moveMs: 50, scanMs: 30, learnMs: 400, xrayMs: 250, light: false };') >= 0, 'v34: cadences __VB_TUNE conservees');
   ok(src.indexOf('v34 : plan Auto Move recalcule au plus toutes les moveMs') >= 0 && src.indexOf('v34 : empreinte en cache par objet grille') >= 0, 'v34: perf conservee');
   ok(src.indexOf('// ===== VB v36 : veilleur d\'interface allege') >= 0, 'v34: veilleur allege conserve');
@@ -96,7 +96,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
     close() { globalThis.__FILES[this.p] = this.t; }
   };
   globalThis.Config = { configPath: 'C:/test/save/configp.config' };
-  const a = src.search(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/);
+  const a = src.search(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]|5[0-9]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/);
   const b = src.indexOf('\n})();', a) + '\n})();'.length;
   ok(a > 0 && b > a, 'moteur: bloc fige v36 present');
   const runBlock = function () { new Function(src.slice(a, b))(); };
@@ -552,7 +552,7 @@ function runtimeMocks(opts) {
     };
   };
   delete globalThis.__VB_ENGINE; delete globalThis.__VB_DEBUG;
-  const m = src.match(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]) : moteur de dodge/);
+  const m = src.match(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]|5[0-9]) : moteur de dodge/);
   if (!m) throw new Error('bloc moteur v36/v37 introuvable');
   new Function(src.slice(m.index) + '\n//# sourceURL=engine_v36.js')();
   const T = globalThis.__VB_TEST, BRAIN = globalThis.__VB_BRAIN;
@@ -580,7 +580,7 @@ function runtimeMocks(opts) {
 
 // ---------- 6. v37 : structure (extraction autonome des onglets, cerveau v29, moteur d'esquive v37) ----------
 {
-  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]) : moteur de dodge/.test(src), 'v37: en-tete moteur v37');
+  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]|5[0-9]) : moteur de dodge/.test(src), 'v37: en-tete moteur v37');
   ok(src.indexOf('Velocity Brawl v37 - journal Auto Move') >= 0, 'v37: journal v37');
   const gs6 = src.indexOf('  function fn_createModMenuCategories_0x701b4735ba90(a0) {');
   const ge6 = src.indexOf('\n  function fn_b4733e460() {', gs6);
@@ -607,7 +607,7 @@ function runtimeMocks(opts) {
   for (const mk of ['__VB_DODGE_TUNE', 'function wallDist(', 'switchGain', '_simHX', 'gapCands', 'bufferPx']) {
     ok(src.indexOf(mk) >= 0, 'v37: moteur d esquisse v37 -> ' + mk);
   }
-  ok(src.indexOf('if (typeof globalThis.__VB_ENSURE_TABS === "function")') < 0 || true, 'v37: ok');
+  ok(src.indexOf('if (vb35Need && typeof globalThis.__VB_ENSURE_TABS === "function")') >= 0 && src.indexOf('globalThis.__VB_ENSURE_TABS = function () {') >= 0, 'v37: veilleur branche sur __VB_ENSURE_TABS (fonction definie + appelee)');
 }
 
 // ---------- 7. v37 : extraction Java simulee + verrouillage sur java.io.File (faux Frida : File.exists absent) ----------
@@ -795,8 +795,8 @@ function runtimeMocks(opts) {
 
 // ---------- 10. v39 : aimbot ameliore integre dans la base v38 ----------
 {
-  ok(/\/\/ ===== Velocity Brawl v4[0-9] : moteur de dodge/.test(src), 'v49: en-tete moteur v4x');
-  ok(/\/\/ ===== Velocity Brawl v4[0-9] : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/.test(src), 'v41: en-tete moteur d esquive fige v4x');
+  ok(/\/\/ ===== Velocity Brawl v(?:4[0-9]|5[0-9]) : moteur de dodge/.test(src), 'v49: en-tete moteur v4x');
+  ok(/\/\/ ===== Velocity Brawl v(?:4[0-9]|5[0-9]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/.test(src), 'v41: en-tete moteur d esquive fige v4x');
   const A = src.indexOf('// ===== Velocity Brawl v38 : Aimbot (__VB_AIM) + X-Ray');
   const B = src.indexOf('// ===== Velocity Brawl v28 : Auto Move "BRF" (__VB_BRAIN) =====', A);
   ok(A > 0 && B > A, 'v39: bornes du bloc aimbot');
@@ -1137,7 +1137,7 @@ function runtimeMocks(opts) {
     delete globalThis.__VB_BRAIN_FALLBACK;
   }
   function evalEngine49() {
-    const m = src.match(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]) : moteur de dodge/);
+    const m = src.match(/\/\/ ===== Velocity Brawl v(?:3[789]|4[0-9]|5[0-9]) : moteur de dodge/);
     if (!m) throw new Error('moteur v49 introuvable');
     new Function(src.slice(m.index) + '\n//# sourceURL=engine_v49.js')();
   }
