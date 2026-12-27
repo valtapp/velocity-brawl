@@ -5,7 +5,7 @@ const fs = require('fs');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
-const m = src.match(/\/\/ ===== Velocity Brawl v(2[5-9]|3[0-9]|4[012]) : moteur de dodge/);
+const m = src.match(/\/\/ ===== Velocity Brawl v(2[5-9]|3[0-9]|4[0123]) : moteur de dodge/);
 const i = m ? m.index : -1;
 if (i < 0) throw new Error('bloc moteur v25/v26 introuvable');
 const engCode = src.slice(i);
