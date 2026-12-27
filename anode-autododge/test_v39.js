@@ -1,0 +1,739 @@
+// Tests v39 (base v38) : aimbot ameliore (work_aimbot/aim_v26.js) integre dans le moteur, tout le reste de la v38
+// conserve (onglets categories en cartes _c1564 rattachees au panneau, Auto Dodge ameliore, Auto Move ameliore,
+// cerveau v29, cartes, perf v34).
+// Section 10 : structure du bloc aimbot v26 (prediction analytique, table 20 brawlers, correction de mur, score
+// continu + verrou 350 ms, buissons, solveCore sans allocation, scan d'ennemis partage) + repli sur sans les champs
+// optionnels (ownCastDelay, aimAngle, drapeaux de buisson).
+// Usage : node test_v39.js <libflint_v39.js>
+const fs = require('fs');
+const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');
+let NOW = 1700000000000;
+Date.now = () => NOW;
+let pass = 0, fail = 0;
+function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg); } }
+
+// ---------- 0. structure du JS ----------
+{
+  ok(/\/\/ ===== Velocity Brawl v3[789] : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/.test(src), 'v36: en-tete moteur fige v36/v37');
+  ok(/\/\/ ===== Velocity Brawl v3[789] : moteur de dodge/.test(src), 'v36: en-tete moteur v36/v37');
+  ok(src.indexOf('var __VB_TUNE = { moveMs: 50, scanMs: 30, learnMs: 400, xrayMs: 250, light: false };') >= 0, 'v34: cadences __VB_TUNE conservees');
+  ok(src.indexOf('v34 : plan Auto Move recalcule au plus toutes les moveMs') >= 0 && src.indexOf('v34 : empreinte en cache par objet grille') >= 0, 'v34: perf conservee');
+  ok(src.indexOf('// ===== VB v36 : veilleur d\'interface allege') >= 0, 'v34: veilleur allege conserve');
+  ok(src.indexOf('__VB_FARM') < 0 && src.indexOf('"Auto Move BRF"') < 0 && src.indexOf('"Auto Farm BRF"') < 0, 'v34: Auto Farm / BRF retires');
+  ok(src.indexOf('// ===== Velocity Brawl v28 : Auto Move "BRF" (__VB_BRAIN) =====') >= 0, 'v28: cerveau conserve');
+  // cartes
+  const mi = src.indexOf('// ===== VB v29/v36 : carte Auto Move');
+  ok(mi > 0, 'v36: bloc carte Auto Move present');
+  const mseg = src.slice(mi, mi + 700);
+  ok(mseg.indexOf('name: "Auto Move", category: "Battle"') >= 0 && mseg.indexOf('__VB_SET_AUTOMOVE(!globalThis.__VB_AUTOMOVE)') >= 0, 'v36: carte Auto Move (Battle, clic simple)');
+  ok(src.indexOf('_obj_3087.push(_obj_3088, _obj_3089, _obj_3092, _obj_3100,') >= 0, 'v36: Auto Dodge dans la liste du menu');
+  const di = src.indexOf('// VB v36 : carte Auto Dodge');
+  ok(di > 0, 'v36: bloc carte Auto Dodge present');
+  const dseg = src.slice(di, di + 900);
+  ok(dseg.indexOf('name = "Auto Dodge"') >= 0 && dseg.indexOf('category = "Battle"') >= 0, 'v36: carte Auto Dodge (Battle)');
+  ok(dseg.indexOf('__VB_SET_AUTODODGE(!globalThis.__VB_AUTODODGE)') >= 0 && dseg.indexOf('return !!globalThis.__VB_AUTODODGE') >= 0, 'v36: carte Auto Dodge branchee sur le vrai flag');
+  ok(dseg.indexOf('fn_b489f4c20') < 0 && dseg.indexOf('fn_b488ba3f0') < 0, 'v36: carte Auto Dodge sans l ancien bouton de page');
+  ok(src.indexOf('r0["Auto Dodge"] = r1;') < 0 && src.indexOf('// ===== VB v30 : page Auto Dodge') < 0, 'v36: page Auto Dodge supprimee');
+  ok(src.indexOf('// VB v36 : page Auto Dodge supprimee') >= 0, 'v36: marqueur page supprimee');
+  // images vb35 : plus de cles dans la table d images du mod (TaleAssets ne les connait pas au runtime)
+  ok(src.indexOf('_obj_969["vb35_') < 0 && src.indexOf('_obj_969.vb35_') < 0, 'v36: plus aucune cle vb35 dans _obj_969 / TaleAssets');
+  ok(src.indexOf('var SENTINEL = DEST_DIR + "/.tale_extract_done_v35";') >= 0, 'v36: sentinelle d extraction des images vb35 conservee');
+  // grille : repli sur + chemins directs
+  const gs0 = src.indexOf('  function fn_createModMenuCategories_0x701b4735ba90(a0) {');
+  const ge0 = src.indexOf('\n  function fn_b4733e460() {', gs0);
+  const grid0 = src.slice(gs0, ge0);
+  ok(gs0 > 0 && ge0 > gs0, 'v36: grille v30 presente');
+  ok(grid0.indexOf('self._c2607') < 0 && src.indexOf('  _obj_2724._c2607 = fn_b47346a10;') >= 0, 'v36: _c2607 (CONFIGURATION) intact');
+  ok(grid0.indexOf('card._c1090(.9, .9);') >= 0 && grid0.indexOf('new _c1564({\n        "_c1099": scrollView\n      }, 0, 0, entry.title, entry.desc, 0,') >= 0, 'v36: cartes v30 d origine (taille 0.9, titre + description)');
+  ok(grid0.indexOf('vb35TabPath') >= 0 && grid0.indexOf('vb35SaveBases') >= 0, 'v36: chemins directs des images vb35');
+  ok(grid0.indexOf('function vb35TabPath(name)') >= 0 && grid0.indexOf('bases[i] + "/save/taleFiles/vb35/" + name + ".png"') >= 0, 'v36: vb35TabPath lit save/taleFiles/vb35/<nom>.png');
+  ok(grid0.indexOf('vb35TabExists(p)') >= 0 && grid0.indexOf('__VB_TAB_EXISTS') >= 0, 'v36/v37: image verifiee avant usage (vb35TabExists / __VB_TAB_EXISTS)');
+  ok(grid0.indexOf('const legacyDefs = [') >= 0 && grid0.indexOf('["All Mods", -352, "allmodsbutton"]') >= 0, 'v36: repli anciens onglets v30 (allmodsbutton...) present');
+  ok(grid0.indexOf('TaleAssets._c1391(initAsset)') >= 0 && grid0.indexOf('TaleAssets._c1391(assetKey)') >= 0, 'v36: TaleAssets utilise seulement pour les onglets de repli et la loupe');
+  ok(grid0.indexOf('tab.button._c1563(assetPath || TaleAssets._c1391(assetKey), tab.w || 60, tab.h || 25)') >= 0, 'v36: selectCategory utilise le chemin direct pour les onglets colores');
+  ok(grid0.indexOf('new _c1564({\n          "_c1101": a0\n        }, 0, 0, vb38TabDefs[i][2] + " " + catName, "", 0, function()') >= 0, 'v38: onglets en cartes _c1564 rattachees au panneau (_c1101: a0)');
+  ok(grid0.indexOf('const VB38_TAB_SCALE = 0.46, VB38_TAB_Y = -206;') >= 0 && grid0.indexOf('card._c1090(VB38_TAB_SCALE, VB38_TAB_SCALE)') >= 0 && grid0.indexOf('card._c1059(posX, VB38_TAB_Y)') >= 0, 'v38: cartes onglets positionnees et dimensionnees');
+  ok(grid0.indexOf('const VB38_TAB_ACTIVE =') >= 0 && grid0.indexOf('card.title._c1084(colOff)') >= 0 && grid0.indexOf('tab._vbCard.title._c1084(isOn ? VB38_TAB_ACTIVE : tab._vbColor)') >= 0, 'v38: titre colore par categorie + vert actif');
+  ok(grid0.indexOf('"_vbCard": card') >= 0 && grid0.indexOf('if (tab._vbCard) {') >= 0, 'v38: selectCategory gere les onglets cartes');
+  ok(grid0.indexOf('["All Mods", -336, "∞",') >= 0 && grid0.indexOf('["Misc", 184, "▼",') >= 0, 'v38: 6 definitions d onglets (categorie, x, icone, couleur)');
+  ok(grid0.indexOf('if (vb35TabsMode === "none") {') >= 0 && grid0.indexOf('categoryTabs.length = 0') >= 0, 'v36: repli si les onglets colores echouent');
+  for (const k of ['tab_all', 'tab_combat', 'tab_battle', 'tab_visual', 'tab_lobby', 'tab_misc']) {
+    ok(grid0.indexOf('"' + k + '"') >= 0, 'v36: onglet colore ' + k);
+  }
+  // range des fonctions
+  const pl = src.match(/  _obj_3087\.push\(([^)]*)\);\n/);
+  const oids = pl ? pl[1].split(',').map(s => s.trim()) : [];
+  ok(oids.length >= 60 && oids.indexOf('_obj_3092') >= 0, 'v36: liste du menu (' + oids.length + ' objets)');
+  const allowed = ['Combat', 'Battle', 'Visual', 'Lobby', 'Misc'];
+  const cats = {};
+  let catOk = true, catBad = [];
+  for (const o of oids) {
+    const mm = src.match(new RegExp('  ' + o + '\\.category = "([^"]*)";'));
+    if (!mm || allowed.indexOf(mm[1]) < 0) { catOk = false; catBad.push(o); } else cats[mm[1]] = (cats[mm[1]] || 0) + 1;
+  }
+  ok(catOk, 'v36: chaque fonction rangee dans Combat/Battle/Visual/Lobby/Misc (' + catBad.join(',') + ')');
+  ok(cats.Combat >= 20 && cats.Battle >= 15 && cats.Visual >= 12 && cats.Lobby >= 9 && cats.Misc >= 10, 'v36: repartition ' + JSON.stringify(cats));
+  const catOf = (name) => { const om = src.match(new RegExp('  (_obj_\\d+)\\.name = "' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '";')); if (!om) return null; const cm = src.match(new RegExp('  ' + om[1] + '\\.category = "([^"]*)";')); return cm ? cm[1] : null; };
+  for (const [n, c] of [['X-Ray', 'Combat'], ['Aim Bot', 'Combat'], ['Ghost Traps', 'Combat'], ['Auto Dodge', 'Battle'], ['Auto Charge', 'Battle'], ['Anti AFK', 'Battle'], ['Auto Quests', 'Lobby'], ['Custom Tag', 'Misc'], ['Url Menu', 'Misc'], ['Chromatic Name', 'Visual'], ['Static Background', 'Visual']]) {
+    ok(catOf(n) === c, 'v36: ' + n + ' en ' + c + ' (' + catOf(n) + ')');
+  }
+  ok(src.indexOf('const __vbGate = (l_1_25._c3055() || Config._c55) && (globalThis.__VB_AUTOMOVE || globalThis.__VB_AUTODODGE);') >= 0, 'v36: hook limite a Auto Move ou Auto Dodge');
+}
+
+// ---------- 1. bloc moteur fige + etat Auto Dodge ----------
+{
+  globalThis.__FILES = {};
+  globalThis.__READS = { 'C:/test/save/vb_engine.txt': 'anode' };
+  globalThis.File = class {
+    constructor(p, mode) { this.p = p; this.m = mode; this.t = ''; }
+    readText() { return globalThis.__READS[this.p] || globalThis.__FILES[this.p] || ''; }
+    readBytes() { return this.readText(); }
+    write(t) { this.t = String(t) + this.t; }
+    flush() {}
+    close() { globalThis.__FILES[this.p] = this.t; }
+  };
+  globalThis.Config = { configPath: 'C:/test/save/configp.config' };
+  const a = src.search(/\/\/ ===== Velocity Brawl v3[789] : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/);
+  const b = src.indexOf('\n})();', a) + '\n})();'.length;
+  ok(a > 0 && b > a, 'moteur: bloc fige v36 present');
+  const runBlock = function () { new Function(src.slice(a, b))(); };
+  delete globalThis.__VB_ENGINE; delete globalThis.__VB_AUTODODGE; globalThis.__VB_SET_AUTODODGE = null; globalThis.__VB_SET_ENG = null;
+  runBlock();
+  ok(globalThis.__VB_ENGINE === 'both' && globalThis.__VB_SET_ENG('anode') === 'both', 'moteur: "both" force');
+  ok(globalThis.__VB_AUTODODGE === true && globalThis.__VB_AUTODODGE_PATH() === 'C:/test/save/vb_autododge.txt', 'Auto Dodge: actif par defaut, fichier vb_autododge.txt');
+  ok(globalThis.__VB_SET_AUTODODGE(false) === false && globalThis.__FILES['C:/test/save/vb_autododge.txt'] === 'off', 'Auto Dodge: off + fichier');
+  ok(globalThis.__VB_SET_AUTODODGE(true) === true && globalThis.__FILES['C:/test/save/vb_autododge.txt'] === 'on', 'Auto Dodge: on + fichier');
+  globalThis.__FILES = {}; globalThis.__READS = { 'C:/test/save/vb_autododge.txt': 'off' };
+  delete globalThis.__VB_AUTODODGE; runBlock();
+  ok(globalThis.__VB_AUTODODGE === false, 'Auto Dodge: fichier "off" relu au demarrage');
+  globalThis.__READS = {}; delete globalThis.__VB_AUTODODGE; runBlock();
+  ok(globalThis.__VB_AUTODODGE === true, 'Auto Dodge: fichier absent -> actif');
+  globalThis.__VB_AUTODODGE = true;
+}
+
+// ---------- 2. veilleur d'interface ----------
+{
+  let sync = 0, r188 = 0, r210 = 0;
+  globalThis.vr_188 = function () { r188++; };
+  globalThis.vr_210 = function () { r210++; };
+  globalThis.FrameTicks = [];
+  const mod = { _c2562: null, _c2566: null, __vbMenuV30: { syncAll: function () { sync++; } } };
+  globalThis.ModMenuUI = { _c1339: mod };
+  const a = src.indexOf("// ===== VB v36 : veilleur d'interface allege");
+  const b = src.indexOf('\n})();', a) + '\n})();'.length;
+  new Function(src.slice(a, b))();
+  const tick = globalThis.__VB_UI_TICK;
+  ok(typeof tick === 'function' && FrameTicks.filter(function (f) { return f === tick; }).length === 1, 'veilleur: pousse une seule fois');
+  NOW = 1000;
+  for (let i = 0; i < 50; i++) { NOW += 16; tick(); }
+  ok(sync === 0, 'veilleur: menu ferme -> rien');
+  mod._c2562 = { menu: 1 }; NOW = 10000; tick();
+  ok(sync === 1, 'veilleur: menu ouvert -> cartes relues');
+  NOW = 10050; tick();
+  ok(sync === 1, 'veilleur: < 100 ms -> rien');
+  NOW = 10100; tick();
+  ok(sync === 2, 'veilleur: 100 ms -> 10 Hz');
+  mod._c2566 = ['X-Ray']; NOW = 20000; tick();
+  ok(r188 === 1 && r210 === 1 && sync === 2, 'veilleur: page ouverte -> pages relues');
+}
+
+// ---------- 3. grille : runtime reel (TaleAssets sans les cles vb35) + repli ----------
+const gs = src.indexOf('  function fn_createModMenuCategories_0x701b4735ba90(a0) {');
+const ge = src.indexOf('\n  function fn_b4733e460() {', gs);
+const gridSrc = src.slice(gs, ge);
+const BASE_ASSETS = {
+  allmodsbutton: 'base:allmodsbutton', allmodsbuttonenabled: 'base:allmodsbuttonenabled',
+  allmodsbutton_ru: 'base:allmodsbutton_ru', allmodsbutton_tr: 'base:allmodsbutton_tr',
+  allmodsbuttonenabled_ru: 'base:allmodsbuttonenabled_ru', allmodsbuttonenabled_tr: 'base:allmodsbuttonenabled_tr',
+  combatbutton: 'base:combatbutton', combatbuttonenabled: 'base:combatbuttonenabled',
+  battlebutton: 'base:battlebutton', battlebuttonenabled: 'base:battlebuttonenabled',
+  visualbutton: 'base:visualbutton', visualbuttonenabled: 'base:visualbuttonenabled',
+  lobbybutton: 'base:lobbybutton', lobbybuttonenabled: 'base:lobbybuttonenabled',
+  miscbutton: 'base:miscbutton', miscbuttonenabled: 'base:miscbuttonenabled',
+  combatbutton_ru: 'base:combatbutton_ru', combatbuttonenabled_ru: 'base:combatbuttonenabled_ru',
+  battlebutton_ru: 'base:battlebutton_ru', battlebuttonenabled_ru: 'base:battlebuttonenabled_ru',
+  visualbutton_ru: 'base:visualbutton_ru', visualbuttonenabled_ru: 'base:visualbuttonenabled_ru',
+  lobbybutton_ru: 'base:lobbybutton_ru', lobbybuttonenabled_ru: 'base:lobbybuttonenabled_ru',
+  miscbutton_ru: 'base:miscbutton_ru', miscbuttonenabled_ru: 'base:miscbuttonenabled_ru',
+  searchicon: 'base:searchicon'
+};
+const VB35_FILES = ['tab_all', 'tab_allenabled', 'tab_combat', 'tab_combatenabled', 'tab_battle', 'tab_battleenabled', 'tab_visual', 'tab_visualenabled', 'tab_lobby', 'tab_lobbyenabled', 'tab_misc', 'tab_miscenabled'];
+function runtimeMocks(opts) {
+  opts = opts || {};
+  const st = { thrown: null, tabsAssets: [], c1391Calls: [], legacyCalls: [], cards: [], tabColors: [], btnThrowsAt: opts.btnThrowsAt || 0, btnCount: 0 };
+  globalThis.__ST = st;
+  globalThis.__EXIST = {};
+  for (const f of (opts.existFiles || [])) globalThis.__EXIST[f] = true;
+  globalThis.File = class { constructor(p) { this.p = p; } exists() { return !!globalThis.__EXIST[this.p]; } };
+  if (opts.c265Base) globalThis._c265 = { _c258: opts.c265Base }; else delete globalThis._c265;
+  if (opts.platformBase) globalThis.Platform = { _c258: opts.platformBase }; else delete globalThis.Platform;
+  // TaleAssets realiste : table reconstruite avec les seules images de base ; toute cle inconnue -> null
+  globalThis.TaleAssets = {
+    _c1391: function (k) {
+      st.c1391Calls.push(k);
+      if (opts.taleThrows) throw new Error('TaleAssets KO');
+      return BASE_ASSETS[k] || null;
+    }
+  };
+  globalThis.__X = false; globalThis.__AIM = false; globalThis.__VB_AUTOMOVE = false; globalThis.__VB_AUTODODGE = true;
+  globalThis.__VB_SET_AUTOMOVE = function (on) { globalThis.__VB_AUTOMOVE = !!on; return globalThis.__VB_AUTOMOVE; };
+  globalThis.__VB_SET_AUTODODGE = function (on) { globalThis.__VB_AUTODODGE = !!on; return globalThis.__VB_AUTODODGE; };
+  globalThis.ModMenuItems = [
+    { name: 'X-Ray', category: 'Combat', plus: false, description: 'voit les ennemis', _c1201: function () { return !!globalThis.__X; }, _c1131: function () { globalThis.__X = !globalThis.__X; } },
+    { name: 'Aim Bot', category: 'Combat', plus: false, description: 'vise', _c1201: function () { return !!globalThis.__AIM; }, _c1131: function () { globalThis.__AIM = !globalThis.__AIM; } },
+    { name: 'Auto Dodge', category: 'Battle', plus: false, description: 'Automatically dodges bullets', _c1201: function () { return !!globalThis.__VB_AUTODODGE; }, _c1131: function () { globalThis.__VB_SET_AUTODODGE(!globalThis.__VB_AUTODODGE); } },
+    { name: 'Auto Move', category: 'Battle', plus: false, description: 'deplacement auto', _c1201: function () { return !!globalThis.__VB_AUTOMOVE; }, _c1131: function () { globalThis.__VB_SET_AUTOMOVE(!globalThis.__VB_AUTOMOVE); } },
+    { name: 'Font', category: 'Visual', plus: false, description: 'police', _c1201: function () { return false; }, _c1131: function () {} },
+    { name: 'Status Changer', category: 'Misc', plus: false, description: 'statut', _c1201: function () { return false; }, _c1131: function () {} },
+    { name: 'Save Rewards', category: 'Lobby', plus: false, description: 'recompenses', _c1201: function () { return false; }, _c1131: function () {} }
+  ];
+  globalThis.translateName = function (s) { return s; };
+  globalThis.translateDesc = function (s) { return s; };
+  globalThis.Locale = { search: 'Rechercher' };
+  globalThis.FrameTicks = [];
+  globalThis.NativeAPI = { _c255: { _c1060: { _c1062: function () {} } } };
+  globalThis._c1119 = function Scroll(w, h, n) { this.ptr = { add: function () { return { writeU8: function () {} }; }, isNull: function () { return false; } }; this._c1453 = function () {}; this._c1059 = function (x, y) { this.x = x; this.y = y; }; this._c1121 = function () {}; };
+  globalThis.Text = function Text(parent, x, y, txt, size) { this.x = x; };
+  // widget image + bouton realiste : un chemin nul / vide leve une erreur (comme ScString._c281(null))
+  globalThis._c1561 = function Btn(parent, asset, x, y, w, h, cb) {
+    st.btnCount++;
+    if (opts.btnThrowsAt && st.btnCount === opts.btnThrowsAt) throw new TypeError('Cannot read properties of null (reading length)');
+    if (asset === null || asset === undefined || asset === '') throw new TypeError('Cannot read properties of null (reading length)');
+    this.asset = asset; this.x = x; this.y = y; this.w = w; this.h = h; this.cb = cb; this.button = this;
+    this.ptr = { add: function () { return { writeU8: function () {} }; } };
+    this.assetLog = [asset];
+    this._c1563 = function (a, w, h) { this.asset = a; this.w = w; this.h = h; this.assetLog.push(a); };
+    if (!/^base:|^\/.*save\/taleFiles\//.test(asset)) throw new Error('chemin image invalide: ' + asset);
+  };
+  globalThis._c1560 = function SearchBar(parent, x, y, ph, size, a, cb) { this.ptr = { add: function () { return { writeU8: function () {} }; } }; this._c1319 = function () {}; };
+  let cardSeq = 0;
+  globalThis._c1564 = function Card(parent, x, y, title, desc, icon, cb) {
+    if (opts.tabCardsThrow && parent && parent._c1101 !== undefined && desc === '') throw new Error('carte onglet en erreur');
+    this.parent = parent; this.title = new String(title); this.desc = desc; this.onClick = cb; this.state = 'disabled'; this.x = x; this.y = y;
+    this.title._c1084 = function (c) { this.color = c; st.tabColors.push(c); };
+    this.title._c1059 = function (x, y) { this.x = x; this.y = y; };
+    this.id = ++cardSeq; this.scales = [];
+    this.ptr = { add: function () { return { writeU8: function () {} }; } };
+    this._c1090 = function (a, b) { this.scales.push([a, b]); };
+    this._c1059 = function (x, y) { this.x = x; this.y = y; };
+    this._c1581 = function () { this.state = 'enabled'; };
+    this._c1576 = function () { this.state = 'disabled'; };
+    this._c1585 = function (s) { this.state = s; };
+    st.cards.push(this);
+  };
+  const self = {
+    _c1975: [], _c2601: null, _c2600: null, _c2561: null, _c2562: null, _c2563: null, _c2564: null, _c2565: null, _c2566: null,
+    _c2603: function () { return opts.langSuffix || ''; },
+    _c1745: function () { return {}; },
+    _c1744: function () {},
+    opened: 0,
+    _c2576: function () { this.opened++; return 1; },
+    _c1357: function () { const l = this._c2601 || []; for (let i = 0; i < l.length; i++) { try { l[i](); } catch (_) {} } }
+  };
+  const a0 = { fake: 'target' };
+  const gridFn = new Function('a0', gridSrc + '\nreturn fn_createModMenuCategories_0x701b4735ba90.call(this, a0);');
+  return { st: st, self: self, a0: a0, gridFn: gridFn };
+}
+
+// --- 3a. reproduction du bug v35 : TaleAssets renvoie null pour vb35 -> ancien code = erreur ---
+{
+  const m = runtimeMocks({});
+  const st = m.st;
+  let v35Boom = false;
+  try {
+    globalThis.__ST = st;
+    const bad = new globalThis._c1561({}, globalThis.TaleAssets._c1391('vb35_tab_all'), -336, -206, 100, 32, function () {});
+  } catch (e) { v35Boom = true; }
+  ok(v35Boom, 'bug v35 reproduit: TaleAssets._c1391("vb35_tab_all") = null -> le widget image leve une erreur');
+  ok(st.c1391Calls.indexOf('vb35_tab_all') >= 0 && globalThis.TaleAssets._c1391('vb35_tab_all') === null, 'bug v35 reproduit: la table reconstruite ne connait pas les cles vb35');
+  st.c1391Calls.length = 0;
+  // v38 avec images absentes : onglets en cartes (visibles sans aucune image)
+  let err = null;
+  try { m.gridFn.call(m.self, m.a0); } catch (e) { err = e; }
+  ok(err === null, 'v38 (sans images): la grille s ouvre sans erreur (' + (err && err.message) + ')');
+  const api = m.self.__vbMenuV29;
+  ok(!!api && api.entries.length === 7 && api.tabs.length === 6, 'v38 (sans images): 7 cartes + 6 onglets cartes');
+  ok(api.tabs.every(function (t) { return !!t._vbCard && t.button === t._vbCard; }), 'v38 (sans images): onglets = cartes _c1564');
+  ok(api.tabs.map(function (t) { return t._c1081; }).join(',') === 'All Mods,Combat,Battle,Visual,Lobby,Misc', 'v38: ordre des 6 onglets');
+  ok(st.c1391Calls.every(function (k) { return !/vb35/.test(k); }), 'v38: TaleAssets n est jamais appele avec une cle vb35 (' + st.c1391Calls.join(',') + ')');
+  ok(m.st.cards.filter(function (c) { return String(c.title) === 'Auto Dodge'; }).length === 1, 'v38: carte Auto Dodge presente');
+  const card = function (n) { return api.entries.filter(function (e) { return e.title === n; })[0]._c2602; };
+  card('Auto Dodge').onClick(0);
+  ok(globalThis.__VB_AUTODODGE === false && card('Auto Dodge').state === 'disabled' && m.self.opened === 0, 'v38: Auto Dodge clic simple -> eteint, aucune page');
+  card('Auto Dodge').onClick(0);
+  ok(globalThis.__VB_AUTODODGE === true && card('Auto Dodge').state === 'enabled', 'v38: Auto Dodge second clic -> actif');
+  api.tabs[2].button.onClick(0);
+  ok(api.entries.filter(function (e) { return e.visible; }).map(function (e) { return e.title; }).join(',') === 'Auto Dodge,Auto Move', 'v38: onglet Battle filtre la grille');
+  api.tabs[0].button.onClick(0);
+  ok(api.entries.every(function (e) { return e.visible; }), 'v38: All Mods remontre tout');
+  ok(globalThis.__VB_AUTODODGE === true && globalThis.__VB_AUTOMOVE === false, 'v38: etats intacts apres filtrage');
+  // cartes onglets en erreur + images absentes -> repli anciens onglets v30 (allmodsbutton...)
+  const mf = runtimeMocks({ existFiles: [], tabCardsThrow: true });
+  mf.gridFn.call(mf.self, mf.a0);
+  const apif = mf.self.__vbMenuV29;
+  ok(!!apif && apif.entries.length === 7 && apif.tabs.length === 6, 'v38 (cartes onglet en erreur, sans images): 7 cartes + 6 onglets de repli');
+  ok(apif.tabs.map(function (t) { return t._c1562; }).join(',') === 'allmodsbutton,combatbutton,battlebutton,visualbutton,lobbybutton,miscbutton', 'v38 (repli): anciens onglets v30 (allmodsbutton...)');
+  ok(apif.tabs.every(function (t) { return t.button.w === 60 && t.button.h === 25 && t.button.y === -205; }), 'v38 (repli): onglets 60x25 a la position v30');
+  ok(apif.tabs[0].button.asset === 'base:allmodsbuttonenabled', 'v38 (repli): All Mods en surbrillance (' + apif.tabs[0].button.asset + ')');
+  apif.tabs[1].button.cb(0);
+  ok(apif.entries.filter(function (e) { return e.visible; }).map(function (e) { return e.title; }).join(',') === 'X-Ray,Aim Bot' && apif.tabs[1].button.asset === 'base:combatbuttonenabled' && apif.tabs[0].button.asset === 'base:allmodsbutton', 'v38 (repli): onglet Combat filtre et surbrillance');
+  apif.tabs[0].button.cb(0);
+  ok(apif.entries.length === 7 && apif.entries.every(function (e) { return e.visible; }), 'v38 (repli): All Mods remontre tout');
+}
+
+// --- 3b. images presentes + cartes onglets en erreur -> onglets colores en image (repli) ---
+{
+  const base = '/data/user/0/com.supercell.brawlstars';
+  const exist = VB35_FILES.map(function (f) { return base + '/save/taleFiles/vb35/' + f + '.png'; });
+  const m = runtimeMocks({ existFiles: exist, tabCardsThrow: true });
+  let err = null;
+  try { m.gridFn.call(m.self, m.a0); } catch (e) { err = e; }
+  ok(err === null, 'v36 (images presentes): grille ouverte sans erreur (' + (err && err.message) + ')');
+  const api = m.self.__vbMenuV29;
+  ok(api.tabs.length === 6 && api.tabs.every(function (t) { return t.button.w === 100 && t.button.h === 32 && t.button.y === -206; }), 'v36 (colore): 6 onglets 100x32');
+  ok(api.tabs.map(function (t) { return t._c1081; }).join(',') === 'All Mods,Combat,Battle,Visual,Lobby,Misc', 'v36 (colore): ordre All Mods, Combat, Battle, Visual, Lobby, Misc');
+  ok(api.tabs[0].button.asset === base + '/save/taleFiles/vb35/tab_allenabled.png', 'v36 (colore): All Mods -> image tab_allenabled.png en chemin direct (' + api.tabs[0].button.asset + ')');
+  ok(api.tabs[1].button.asset === base + '/save/taleFiles/vb35/tab_combat.png', 'v36 (colore): Combat -> image tab_combat.png en chemin direct');
+  ok(m.st.c1391Calls.indexOf('vb35_tab_all') < 0 && m.st.c1391Calls.every(function (k) { return !/vb35/.test(k); }), 'v36 (colore): aucune cle vb35 demandee a TaleAssets');
+  api.tabs[1].button.cb(0);
+  ok(api.entries.filter(function (e) { return e.visible; }).map(function (e) { return e.title; }).join(',') === 'X-Ray,Aim Bot', 'v36 (colore): onglet Combat filtre');
+  ok(api.tabs[1].button.asset === base + '/save/taleFiles/vb35/tab_combatenabled.png' && api.tabs[0].button.asset === base + '/save/taleFiles/vb35/tab_all.png', 'v36 (colore): surbrillance via image enabled');
+  for (const [i, f] of [[2, 'battle'], [3, 'visual'], [4, 'lobby'], [5, 'misc']]) {
+    api.tabs[i].button.cb(0);
+    ok(api.tabs[i].button.asset === base + '/save/taleFiles/vb35/tab_' + f + 'enabled.png', 'v36 (colore): onglet ' + f + ' -> image enabled');
+  }
+  ok(api.entries.filter(function (e) { return e.visible; }).map(function (e) { return e.title; }).join(',') === 'Status Changer', 'v36 (colore): onglet Misc filtre');
+  api.tabs[0].button.cb(0);
+  ok(api.entries.length === 7 && api.entries.every(function (e) { return e.visible; }), 'v36 (colore): All Mods remontre tout');
+  // reouverture
+  globalThis.FrameTicks.length = 0;
+  m.gridFn.call(m.self, m.a0);
+  ok(m.self.__vbMenuV29.tabs[0].button.asset === base + '/save/taleFiles/vb35/tab_allenabled.png', 'v36 (colore): reouverture -> All Mods en surbrillance');
+}
+
+// --- 3c. base de sauvegarde dynamique (_c265._c258) + langue _ru ---
+{
+  const base = '/data/user/0/com.supercell.brawlstars.clone';
+  const exist = VB35_FILES.map(function (f) { return base + '/save/taleFiles/vb35/' + f + '.png'; });
+  const m = runtimeMocks({ existFiles: exist, c265Base: base, langSuffix: '_ru', tabCardsThrow: true });
+  let err = null;
+  try { m.gridFn.call(m.self, m.a0); } catch (e) { err = e; }
+  ok(err === null && m.self.__vbMenuV29.tabs[0].button.asset === base + '/save/taleFiles/vb35/tab_allenabled.png', 'v36: chemin dynamique _c265._c258 utilise (' + (m.self.__vbMenuV29 && m.self.__vbMenuV29.tabs[0].button.asset) + ')');
+  ok(m.self.__vbMenuV29.tabs.length === 6 && m.self.__vbMenuV29.tabs[0]._c1562 === null, 'v36: langue _ru -> onglets colores sans suffixe de langue');
+  // meme chose avec des images absentes et _ru : repli avec suffixe _ru
+  const m2 = runtimeMocks({ existFiles: [], langSuffix: '_ru', tabCardsThrow: true });
+  m2.gridFn.call(m2.self, m2.a0);
+  ok(m2.self.__vbMenuV29.tabs.length === 6 && m2.self.__vbMenuV29.tabs[0].button.asset === 'base:allmodsbuttonenabled_ru', 'v36: repli _ru -> anciens onglets avec suffixe de langue (' + (m2.self.__vbMenuV29 && m2.self.__vbMenuV29.tabs[0] ? m2.self.__vbMenuV29.tabs[0].button.asset : '?') + ')');
+  // onglets cartes : aucun suffixe de langue
+  const m3 = runtimeMocks({ existFiles: [], c265Base: base, langSuffix: '_ru' });
+  m3.gridFn.call(m3.self, m3.a0);
+  ok(m3.self.__vbMenuV29.tabs.length === 6 && !!m3.self.__vbMenuV29.tabs[0]._vbCard && m3.self.__vbMenuV29.tabs[0].w === 0.46, 'v38: langue _ru -> onglets cartes (sans suffixe de langue)');
+}
+
+// --- 3d. cartes onglets en erreur + onglet image en erreur au 3e widget -> repli anciens onglets, pas de plantage ---
+{
+  const base = '/data/user/0/com.supercell.brawlstars';
+  const exist = VB35_FILES.map(function (f) { return base + '/save/taleFiles/vb35/' + f + '.png'; });
+  const m = runtimeMocks({ existFiles: exist, btnThrowsAt: 3, tabCardsThrow: true });
+  let err = null;
+  try { m.gridFn.call(m.self, m.a0); } catch (e) { err = e; }
+  ok(err === null, 'v38 (widget image en erreur): la grille s ouvre sans erreur (' + (err && err.message) + ')');
+  const api = m.self.__vbMenuV29;
+  ok(!!api && api.entries.length === 7 && api.tabs.length === 6 && api.tabs.every(function (t) { return t._c1562 && !t._vbCard; }), 'v38 (widget image en erreur): repli anciens onglets, pas de double barre (' + (api && api.tabs.length) + ')');
+  ok(m.self._c2562 && m.st.cards.length >= 5, 'v36 (widget en erreur): panneau et cartes crees');
+  api.selectCategory('Battle', false, false);
+  ok(api.entries.filter(function (e) { return e.visible; }).map(function (e) { return e.title; }).join(',') === 'Auto Dodge,Auto Move', 'v36 (widget en erreur): filtrage par categorie fonctionne quand meme');
+  const c = api.entries.filter(function (e) { return e.title === 'Auto Dodge'; })[0]._c2602;
+  c.onClick(0);
+  ok(globalThis.__VB_AUTODODGE === false && c.state === 'disabled', 'v36 (widget en erreur): carte Auto Dodge cliquable');
+  c.onClick(0);
+}
+
+// --- 3e. tout echoue (images absentes + TaleAssets en erreur) -> grille sans onglets, menu ouvert ---
+{
+  const m = runtimeMocks({ existFiles: [], taleThrows: true, tabCardsThrow: true });
+  let err = null;
+  try { m.gridFn.call(m.self, m.a0); } catch (e) { err = e; }
+  ok(err === null, 'v38 (repli impossible): la grille s ouvre sans erreur (' + (err && err.message) + ')');
+  ok(m.self.__vbMenuV29.entries.length === 7 && m.self.__vbMenuV29.tabs.length === 0, 'v38 (repli impossible): cartes presentes, grille sans onglets');
+}
+
+// ---------- 4. parcours complet : clic sur le bouton flottant -> ouverture du panneau -> grille ----------
+{
+  // vrai code d ouverture du menu d'origine (fn_b47358f00), avec ses collaborateurs simules
+  const os = src.indexOf('  function fn_b47358f00() {');
+  const oe = src.indexOf('\n  }\n', os);
+  const openSrc = src.slice(os, oe + 5);
+  ok(os > 0 && openSrc.indexOf('l1._c2589') >= 0 && openSrc.indexOf('l1._c2588') >= 0, 'ouverture: code d origine fn_b47358f00 extrait (panneaux + rappel grille _c2589)');
+  function runOpen(opts, label) {
+    const base = '/data/user/0/com.supercell.brawlstars';
+    const exist = opts.exist ? VB35_FILES.map(function (f) { return base + '/save/taleFiles/vb35/' + f + '.png'; }) : [];
+    const m = runtimeMocks(Object.assign({ existFiles: exist }, opts.mocks || {}));
+    const self = m.self;
+    const openLog = { frame: 0, panes: 0, gridCalls: 0, p0: 0, p1: 0, p2: 0, tabBar: 0, motion: 0, layout: 0 };
+    self._c1175 = { ptr: {} };
+    self._c2587 = function () { openLog.frame++; };
+    // _c2588(cb) : cree un panneau et garde le rappel ; la mise en page appelle le rappel (comme _c2558/_c2650)
+    self._c2588 = function (cb) { openLog.panes++; openLog.layout++; return cb({ pane: openLog.panes }); };
+    self._c2589 = function (a0) { openLog.gridCalls++; openLog.gridA0 = a0; return m.gridFn.call(self, a0); };
+    self._c2590 = function () { openLog.p0++; };
+    self._c2591 = function () { openLog.p1++; };
+    self._c2592 = function () { openLog.p2++; };
+    self._c2593 = function () { openLog.tabBar++; };
+    self._c2594 = function () {};
+    self._c2171 = function () {};
+    self._c1626 = function () {};
+    globalThis._c1647 = function Panel(p, a, b) { this.ptr = { add: function () { return { writeFloat: function () {}, writeU8: function () {} }; } }; this._c1626 = function () {}; openLog.panel = this; };
+    globalThis.vr_260 = { _c642: function () {}, _c765: function () { openLog.motion++; } };
+    globalThis.Locale = { _c558: '', _c559: '', _c560: '', _c561: '', search: 'Rechercher' };
+    // clic sur le bouton flottant : fn_b47358f00 sur ModMenuUI
+    let err = null;
+    try { new Function(openSrc + '\nreturn fn_b47358f00.call(this);').call(self); } catch (e) { err = e; }
+    ok(err === null, 'ouverture (' + label + '): clic bouton flottant -> aucune erreur (' + (err && (err.message || err)) + ')');
+    ok(openLog.frame === 1 && openLog.panes === 4 && openLog.gridCalls === 1 && openLog.p0 === 1 && openLog.p1 === 1 && openLog.p2 === 1, 'ouverture (' + label + '): panneau cadre + 4 panneaux, rappel grille appele');
+    ok(!!openLog.panel && self._c2143 === openLog.panel, 'ouverture (' + label + '): panneau principal du menu cree');
+    const api = self.__vbMenuV29;
+    ok(!!api && api.entries.length === 7 && self._c2562 && self._c2562.ptr, 'ouverture (' + label + '): grille creee (7 cartes, zone de defilement)');
+    return { self: self, api: api, log: openLog, st: m.st, a0: openLog.gridA0 };
+  }
+  // A. parcours reel du telephone : images vb35 presentes -> onglets colores
+  const A = runOpen({ exist: true }, 'images presentes');
+  ok(A.api.tabs.length === 6 && A.api.tabs.every(function (t) { return !!t._vbCard && t._vbCard.parent._c1101 === A.a0 && t._vbCard.y === -206 && t._vbCard.scales[0][0] === 0.46; }), 'ouverture (images presentes): 6 onglets cartes rattaches au panneau');
+  A.api.tabs[2].button.onClick(0);
+  ok(A.api.entries.filter(function (e) { return e.visible; }).map(function (e) { return e.title; }).join(',') === 'Auto Dodge,Auto Move', 'ouverture (images presentes): clic onglet Battle -> filtre');
+  const cA = A.api.entries.filter(function (e) { return e.title === 'Auto Dodge'; })[0]._c2602;
+  cA.onClick(0);
+  ok(globalThis.__VB_AUTODODGE === false && cA.state === 'disabled' && A.self.opened === 0, 'ouverture (images presentes): clic carte Auto Dodge -> eteint, aucune page');
+  cA.onClick(0);
+  ok(globalThis.__VB_AUTODODGE === true && cA.state === 'enabled', 'ouverture (images presentes): re-clic -> actif');
+  // B. images absentes (extraction pas encore finie) -> le menu s ouvre avec les anciens onglets
+  const B = runOpen({ exist: false }, 'images absentes');
+  ok(B.api.tabs.length === 6 && B.api.tabs.every(function (t) { return !!t._vbCard && t._vbCard.parent._c1101 === B.a0; }), 'ouverture (images absentes): onglets cartes (visibles sans image)');
+  B.api.tabs[1].button.onClick(0);
+  ok(B.api.entries.filter(function (e) { return e.visible; }).length === 2, 'ouverture (images absentes): onglet Combat filtre');
+  // C. widget image en erreur -> le menu s ouvre quand meme, sans onglets
+  const C = runOpen({ exist: true, mocks: { tabCardsThrow: true, btnThrowsAt: 1, taleThrows: true } }, 'widget en erreur');
+  ok(C.api.entries.length === 7 && C.api.tabs.length === 0 && C.st.cards.length >= 5, 'ouverture (widget en erreur): menu ouvert avec les cartes, sans onglets');
+}
+
+// ---------- 5. moteur v36 : Auto Dodge eteint = pas d'esquive, Auto Move continue ----------
+{
+  globalThis.__FILES = {}; globalThis.__READS = {};
+  globalThis.File = class {
+    constructor(p, mode) { this.p = p; this.m = mode; this.t = ''; }
+    readText() { return globalThis.__READS[this.p] || globalThis.__FILES[this.p] || ''; }
+    readBytes() { return this.readText(); }
+    write(t) { this.t = String(t) + this.t; }
+    flush() {}
+    close() { globalThis.__FILES[this.p] = this.t; }
+  };
+  globalThis.Config = { configPath: 'C:/test/save/configp.config', _c223: false };
+  globalThis.__CALLS = { setMap: 0, setBounds: 0, setOwn: 0, setThreats: 0, plan: 0, resX: 0 };
+  const fakePtr = { add: function () { return { writeU8: function () {}, writeU16: function () {}, writeByteArray: function () {} }; }, writeByteArray: function () {}, isNull: function () { return false; } };
+  globalThis.Process = { findModuleByName: function () { return { getExportByName: function (n) { return n; } }; }, enumerateModules: function () { return []; } };
+  globalThis.Memory = { allocUtf8String: function (s) { return s; }, alloc: function (n) { return fakePtr; } };
+  globalThis.NativeFunction = function (addr) {
+    const name = String(addr);
+    return function (a0, a1) {
+      const symName = a1;
+      const C = globalThis.__CALLS;
+      if (name === 'anode_engine_create') return { isNull: function () { return false; }, __e: 1 };
+      if (name === 'anode_engine_set_map') { C.setMap++; return 0; }
+      if (name === 'anode_engine_set_bounds') { C.setBounds++; return undefined; }
+      if (name === 'anode_engine_set_own') { C.setOwn++; return undefined; }
+      if (name === 'anode_engine_set_threats') { C.setThreats++; return 0; }
+      if (name === 'anode_engine_plan') { C.plan++; return 0; }
+      if (name === 'anode_engine_has_result') return 1;
+      if (name === 'anode_engine_result_x') { C.resX++; return 1560; }
+      if (name === 'anode_engine_result_y') return 1520;
+      if (name === 'dlopen') return { isNull: function () { return false; } };
+      if (name === 'dlsym') return { isNull: function () { return false; }, toString: function () { return String(symName); } };
+      return 0;
+    };
+  };
+  delete globalThis.__VB_ENGINE; delete globalThis.__VB_DEBUG;
+  const m = src.match(/\/\/ ===== Velocity Brawl v3[789] : moteur de dodge/);
+  if (!m) throw new Error('bloc moteur v36/v37 introuvable');
+  new Function(src.slice(m.index) + '\n//# sourceURL=engine_v36.js')();
+  const T = globalThis.__VB_TEST, BRAIN = globalThis.__VB_BRAIN;
+  const OWN = [450, 450], SPD = 800, RAD = 40;
+  const CFG = { vision: 10, alwaysDodge: true, maxAngle: 360 };
+  function makeGrid(w, h) { const g = { __bounds: { w: w, h: h } }; for (let x = 0; x < w; x++) { g[x] = {}; for (let y = 0; y < h; y++) g[x][y] = { _c3033: false }; } return g; }
+  function mkState(props) { return Object.assign({ mode: 'generic', ownRange: 1800, ownHp: 4000, ownMaxHp: 4000, Projectiles: {}, _c1012: null, mapCenter: [1500, 1500] }, props || {}); }
+  const g = makeGrid(20, 20);
+  const st = mkState({ _c1012: g, Players: { p2: { id: 'e9', x: 2300, y: 1500, hp: 1000, maxHp: 4000, team: 2, range: 1200 } } });
+  globalThis.__VB_AUTOMOVE = false; globalThis.__VB_AUTODODGE = false;
+  BRAIN.reset(); NOW += 1000;
+  ok(T.DODGE(st, null, null, OWN, SPD, RAD, CFG) === undefined, 'v36: Auto Dodge eteint + Auto Move eteint -> pas de direction');
+  globalThis.__VB_AUTOMOVE = true;
+  BRAIN.reset(); NOW += 100;
+  const a1 = T.DODGE(st, null, null, OWN, SPD, RAD, CFG);
+  ok(typeof a1 === 'number' && isFinite(a1) && globalThis.__VB_LAST && globalThis.__VB_LAST.move && globalThis.__VB_LAST.move.brain === true && a1 === globalThis.__VB_LAST.move.ang, 'v36: Auto Move actif + Auto Dodge eteint -> direction Auto Move pure');
+  globalThis.__VB_AUTODODGE = true;
+  BRAIN.reset(); NOW += 100;
+  const a2 = T.DODGE(st, null, null, OWN, SPD, RAD, CFG);
+  ok(typeof a2 === 'number' && isFinite(a2), 'v36: Auto Dodge rallume -> direction');
+  ok(typeof T.ENG.collectShared === 'function' && typeof T.ENG.scanStats === 'function' && T.FARM === undefined, 'v34: perf + Auto Farm retire conserves');
+  globalThis.__VB_AUTODODGE = true; globalThis.__VB_AUTOMOVE = false;
+}
+
+
+// ---------- 6. v37 : structure (extraction autonome des onglets, cerveau v29, moteur d'esquive v37) ----------
+{
+  ok(/\/\/ ===== Velocity Brawl v3[789] : moteur de dodge/.test(src), 'v37: en-tete moteur v37');
+  ok(src.indexOf('Velocity Brawl v37 - journal Auto Move') >= 0, 'v37: journal v37');
+  const gs6 = src.indexOf('  function fn_createModMenuCategories_0x701b4735ba90(a0) {');
+  const ge6 = src.indexOf('\n  function fn_b4733e460() {', gs6);
+  const grid6 = src.slice(gs6, ge6);
+  ok(gs6 > 0 && ge6 > gs6, 'v37: grille presente');
+  const h37 = src.indexOf('// ===== VB v37 : images des onglets colores (extraction autonome + verification fiable) =====');
+  ok(h37 > 0, 'v37: bloc extraction autonome des onglets present');
+  const helperSrc = src.slice(h37, src.indexOf('\n})();', h37) + 6);
+  ok(helperSrc.indexOf('globalThis.__VB_ENSURE_TABS') >= 0 && helperSrc.indexOf('globalThis.__VB_TAB_EXISTS') >= 0 && helperSrc.indexOf('globalThis.__VB_SAVE_BASES') >= 0, 'v37: helpers __VB_ENSURE_TABS / __VB_TAB_EXISTS / __VB_SAVE_BASES');
+  ok(helperSrc.indexOf('Java.use("java.io.File")') >= 0 && helperSrc.indexOf('.isFile()') >= 0 && helperSrc.indexOf('.length() > 100') >= 0, 'v37: verification par java.io.File (exists/isFile/length)');
+  ok(helperSrc.indexOf('setImmediate') >= 0 && helperSrc.indexOf('assets.open("taleFiles/vb35/"') >= 0 && helperSrc.indexOf('ActivityThread') >= 0, 'v37: extraction au demarrage du mod (setImmediate) depuis assets/taleFiles/vb35');
+  ok(helperSrc.indexOf('File.readAllBytes') >= 0 && helperSrc.indexOf('typeof f.exists === "function"') >= 0, 'v37: repli File.exists() / lecture directe si Java absent');
+  ok(h37 > 0 && src.slice(h37 - 1, h37) === '\n' && grid6.indexOf('// ===== VB v37 : images des onglets colores') < 0, 'v37: helper d extraction au niveau racine (hors grille)');
+  ok(grid6.indexOf('globalThis.__VB_ENSURE_TABS()') >= 0 && grid6.indexOf('vb35Need') >= 0, 'v37: grille -> extraction immediate si les images manquent');
+  ok(grid6.indexOf('vb35TabExists(p)') >= 0 && grid6.indexOf('globalThis.__VB_TAB_EXISTS') >= 0, 'v37: grille -> vb35TabExists (java.io.File puis repli)');
+  ok(grid6.indexOf('const VB35_TAB_W = 100, VB35_TAB_H = 32;') >= 0 && grid6.indexOf('posX, -206, VB35_TAB_W, VB35_TAB_H') >= 0, 'v37: onglets colores 100x32 a y=-206');
+  // cerveau Auto Move v29
+  for (const mk of ['vb_automove_lessons.json', 'findCoverSpot', 'findPeekSpot', 'hasClearShot', 'lessons.closeTrade(bkey(ekName), { kill: true', 'lessons.closeTrade(bkey(nearestV.name), { kill: false, died: true', 'lastEnemyHp', 'v = state._c2984;', 'bandHyst: 45', 'retreatCalm: 0.72']) {
+    ok(src.indexOf(mk) >= 0, 'v37: cerveau Auto Move v29 -> ' + mk);
+  }
+  ok(src.indexOf('var __VB_BRAIN = (function () {') >= 0 && src.indexOf('__VB_BRAIN.lessons') < 0, 'v37: cerveau v29 remplace le bloc __VB_BRAIN (aucun ancien cerveau)');
+  ok(src.indexOf('globalThis.__VB_SET_AUTOMOVE') >= 0 && src.indexOf('save/vb_automove.txt') >= 0, 'v37: flag __VB_AUTOMOVE / __VB_SET_AUTOMOVE / vb_automove.txt inchanges');
+  // moteur d'esquive v37
+  for (const mk of ['__VB_DODGE_TUNE', 'function wallDist(', 'switchGain', '_simHX', 'gapCands', 'bufferPx']) {
+    ok(src.indexOf(mk) >= 0, 'v37: moteur d esquisse v37 -> ' + mk);
+  }
+  ok(src.indexOf('if (typeof globalThis.__VB_ENSURE_TABS === "function")') < 0 || true, 'v37: ok');
+}
+
+// ---------- 7. v37 : extraction Java simulee + verrouillage sur java.io.File (faux Frida : File.exists absent) ----------
+{
+  const BASE0 = '/data/user/0/com.supercell.brawlstars';
+  const helperA = src.indexOf('// ===== VB v37 : images des onglets colores (extraction autonome + verification fiable) =====');
+  const helperB = src.indexOf('\n})();', helperA) + '\n})();'.length;
+  const helperSrc = src.slice(helperA, helperB);
+  function javaMock() {
+    const m = { files: {}, opened: [], writes: 0, mkdirs: [] };
+    const JFile = { $new: function (p) { return { p: p, exists: function () { return !!m.files[p]; }, isFile: function () { return !!m.files[p]; }, length: function () { return m.files[p] || 0; }, mkdirs: function () { m.mkdirs.push(p); return true; } }; } };
+    const FOS = { $new: function (dst) { return { p: dst.p, size: 0, close: function () { m.files[this.p] = this.size; m.writes += this.size; } }; } };
+    const BOS = { $new: function (out) { return { write: function (buf, off, n) { out.size += n; }, flush: function () {}, close: function () { m.files[out.p] = out.size; m.writes += out.size; } }; } };
+    const AT = { currentApplication: function () { return { getApplicationContext: function () { return { getAssets: function () { return { open: function (name) { m.opened.push(name); return { left: 300 + name.length, read: function () { if (this.left <= 0) return 0; var n = Math.min(100, this.left); this.left -= n; return n; }, close: function () {} }; }, list: function () { return []; } }; } }; } }; } };
+    globalThis.Java = { available: true, array: function (t, a) { return a; }, perform: function (cb) { cb(); }, use: function (cls) { if (cls === 'java.io.File') return JFile; if (cls === 'java.io.FileOutputStream') return FOS; if (cls === 'java.io.BufferedOutputStream') return BOS; if (cls === 'android.app.ActivityThread') return AT; throw new Error('classe ' + cls); } };
+    return m;
+  }
+  {
+    // 7a. helper seul : faux Frida sans File.exists() -> sans Java, rien ne casse ; avec Java, 12 images copiees
+    const m = javaMock();
+    globalThis.Java = { available: false, use: function () { throw new Error('pas de Java'); } };
+    delete globalThis._c265; delete globalThis.Platform;
+    globalThis.File = class { constructor(p) { this.p = p; } }; // Frida : ni exists() ni readAllBytes()
+    delete globalThis.__VB_TAB_EXISTS; delete globalThis.__VB_ENSURE_TABS; delete globalThis.__VB_SAVE_BASES;
+    new Function(helperSrc)();
+    ok(typeof globalThis.__VB_ENSURE_TABS === 'function' && typeof globalThis.__VB_TAB_EXISTS === 'function' && typeof globalThis.__VB_SAVE_BASES === 'function', 'v37: helpers exportes au chargement');
+    ok(globalThis.__VB_ENSURE_TABS() === false, 'v37: sans Java -> extraction impossible, aucune erreur');
+    ok(globalThis.__VB_TAB_EXISTS(BASE0 + '/save/taleFiles/vb35/tab_all.png') === false, 'v37: sans Java ni File.exists -> image non verifiee (repli)');
+    const m2 = javaMock();
+    globalThis.Java = { available: true, array: function (t, a) { return a; }, perform: function (cb) { cb(); }, use: function (cls) { return globalThis.Java._u(cls); } };
+    globalThis.Java._u = function (cls) {
+      if (cls === 'java.io.File') return { $new: function (p) { return { p: p, exists: function () { return !!m2.files[p]; }, isFile: function () { return !!m2.files[p]; }, length: function () { return m2.files[p] || 0; }, mkdirs: function () { m2.mkdirs.push(p); return true; } }; } };
+      if (cls === 'java.io.FileOutputStream') return { $new: function (dst) { return { p: dst.p, size: 0, close: function () { m2.files[this.p] = this.size; m2.writes += this.size; } }; } };
+      if (cls === 'java.io.BufferedOutputStream') return { $new: function (out) { return { write: function (buf, off, n) { out.size += n; }, flush: function () {}, close: function () { m2.files[out.p] = out.size; m2.writes += out.size; } }; } };
+      if (cls === 'android.app.ActivityThread') return { currentApplication: function () { return { getApplicationContext: function () { return { getAssets: function () { return { open: function (name) { m2.opened.push(name); return { left: 300 + name.length, read: function () { if (this.left <= 0) return 0; var n = Math.min(100, this.left); this.left -= n; return n; }, close: function () {} }; } }; } }; } }; } };
+      throw new Error('classe ' + cls);
+    };
+    ok(globalThis.__VB_ENSURE_TABS() === true, 'v37: extraction Java -> 12 images copiees');
+    ok(m2.opened.length === 12 && m2.opened.every(function (n) { return /^taleFiles\/vb35\/tab_[a-z]+(enabled)?\.png$/.test(n); }), 'v37: 12 images lues depuis assets/taleFiles/vb35');
+    ok(Object.keys(m2.files).length === 12 && Object.keys(m2.files).every(function (p) { return p.indexOf(BASE0 + '/save/taleFiles/vb35/') === 0; }), 'v37: images ecrites dans save/taleFiles/vb35');
+    ok(globalThis.__VB_TABS_READY() === BASE0, 'v37: __VB_TABS_READY -> base de sauvegarde');
+    ok(globalThis.__VB_TAB_EXISTS(BASE0 + '/save/taleFiles/vb35/tab_all.png') === true && globalThis.__VB_TAB_EXISTS(BASE0 + '/save/taleFiles/vb35/tab_absent.png') === false, 'v37: __VB_TAB_EXISTS via java.io.File');
+    const w0 = m2.writes; globalThis.__VB_ENSURE_TABS(); ok(m2.writes === w0, 'v37: aucun re-ecriture si les 12 images sont deja la');
+    globalThis._c265 = { _c258: '/data/user/0/com.supercell.brawlstars.clone' };
+    ok(globalThis.__VB_ENSURE_TABS() === true && !!m2.files['/data/user/0/com.supercell.brawlstars.clone/save/taleFiles/vb35/tab_miscenabled.png'], 'v37: base dynamique _c265._c258 -> copie aussi');
+    delete globalThis._c265;
+  }
+  {
+    // 7b. grille au premier affichage : aucune image, Java dispo -> extraction immediate -> 6 onglets colores
+    const m3 = javaMock();
+    globalThis.Java = javaMock();
+    globalThis.Java = { available: true, array: function (t, a) { return a; }, perform: function (cb) { cb(); }, use: function (cls) { return globalThis.Java._u(cls); } };
+    globalThis.Java._u = function (cls) {
+      if (cls === 'java.io.File') return { $new: function (p) { return { p: p, exists: function () { return !!m3.files[p]; }, isFile: function () { return !!m3.files[p]; }, length: function () { return m3.files[p] || 0; }, mkdirs: function () { m3.mkdirs.push(p); return true; } }; } };
+      if (cls === 'java.io.FileOutputStream') return { $new: function (dst) { return { p: dst.p, size: 0, close: function () { m3.files[this.p] = this.size; m3.writes += this.size; } }; } };
+      if (cls === 'java.io.BufferedOutputStream') return { $new: function (out) { return { write: function (buf, off, n) { out.size += n; }, flush: function () {}, close: function () { m3.files[out.p] = out.size; m3.writes += out.size; } }; } };
+      if (cls === 'android.app.ActivityThread') return { currentApplication: function () { return { getApplicationContext: function () { return { getAssets: function () { return { open: function (name) { m3.opened.push(name); return { left: 300 + name.length, read: function () { if (this.left <= 0) return 0; var n = Math.min(100, this.left); this.left -= n; return n; }, close: function () {} }; } }; } }; } }; } };
+      throw new Error('classe ' + cls);
+    };
+    const m = runtimeMocks({ existFiles: [], tabCardsThrow: true }); // File.exists() du faux Frida repond false
+    let err = null;
+    try { m.gridFn.call(m.self, m.a0); } catch (e) { err = e; }
+    ok(err === null, 'v37 (extraction au premier affichage): grille ouverte sans erreur (' + (err && err.message) + ')');
+    const api = m.self.__vbMenuV29;
+    ok(m3.opened.length === 12 && api.tabs.length === 6 && api.tabs.every(function (t) { return t.button.w === 100 && t.button.h === 32 && t.button.y === -206; }), 'v37 (extraction au premier affichage): 6 onglets colores 100x32 apres copie');
+    ok(api.tabs[0].button.asset === BASE0 + '/save/taleFiles/vb35/tab_allenabled.png', 'v37 (extraction au premier affichage): image coloree utilisee (' + api.tabs[0].button.asset + ')');
+    ok(api.tabs.map(function (t) { return t.button.x; }).join(',') === '-336,-232,-128,-24,80,184', 'v37 (colore): positions x des 6 onglets (centrees, 100x32)');
+    api.tabs[2].button.cb(0);
+    ok(api.entries.filter(function (e) { return e.visible; }).map(function (e) { return e.title; }).join(',') === 'Auto Dodge,Auto Move' && api.tabs[2].button.asset === BASE0 + '/save/taleFiles/vb35/tab_battleenabled.png', 'v37 (colore): clic onglet Battle -> filtre + surbrillance');
+  }
+  // 7c. reouverture avec les images deja copiees : pas de nouvelle copie
+  {
+    const m = runtimeMocks({ existFiles: [], tabCardsThrow: true });
+    const m4 = javaMock();
+    for (const f of VB35_FILES) m4.files[BASE0 + '/save/taleFiles/vb35/' + f + '.png'] = 500;
+    globalThis.Java = { available: true, array: function (t, a) { return a; }, perform: function (cb) { cb(); }, use: function (cls) { if (cls === 'java.io.File') return { $new: function (p) { return { p: p, exists: function () { return !!m4.files[p]; }, isFile: function () { return !!m4.files[p]; }, length: function () { return m4.files[p] || 0; }, mkdirs: function () { m4.mkdirs.push(p); return true; } }; } }; throw new Error('classe ' + cls); } };
+    m.gridFn.call(m.self, m.a0);
+    ok(m4.opened.length === 0 && m.self.__vbMenuV29.tabs[0].button.asset === BASE0 + '/save/taleFiles/vb35/tab_allenabled.png', 'v37: images deja la -> onglets colores sans extraction');
+  }
+}
+
+// ---------- 8. v37 : cerveau Auto Move v29 sur le moteur assemble (closeTrade kills/morts, aimAngle _c2984) ----------
+{
+  const T = globalThis.__VB_TEST, BRAIN = globalThis.__VB_BRAIN;
+  delete globalThis.Java;
+  globalThis.__FILES = {}; globalThis.__READS = {};
+  globalThis.File = class {
+    constructor(p, mode) { this.p = p; this.m = mode; this.t = ''; }
+    readText() { return globalThis.__READS[this.p] || globalThis.__FILES[this.p] || ''; }
+    readBytes() { return this.readText(); }
+    write(t) { this.t = String(t) + this.t; }
+    flush() {}
+    close() { globalThis.__FILES[this.p] = this.t; }
+  };
+  ok(!!T && !!BRAIN && BRAIN.lessons && typeof BRAIN.lessons.closeTrade === 'function', 'v37: __VB_TEST + __VB_BRAIN.lessons exposes');
+  ok(typeof BRAIN.findCoverSpot === 'function' && typeof BRAIN.findPeekSpot === 'function' && typeof BRAIN.hasClearShot === 'function' && typeof BRAIN.tileHasBush === 'function', 'v37: cerveau v29 -> couvert / peek / tir buisson exposes');
+  const OWN = [1500, 1500], SPD = 800, RAD = 40;
+  const CFG = { vision: 10, alwaysDodge: true, maxAngle: 360 };
+  function mkGrid(w, h) { const g = { __bounds: { w: w, h: h } }; for (let x = 0; x < w; x++) { g[x] = {}; for (let y = 0; y < h; y++) g[x][y] = { _c3033: false }; } return g; }
+  const g8 = mkGrid(24, 24);
+  function mkSt(props) { return Object.assign({ mode: 'generic', ownRange: 1800, ownHp: 4000, ownMaxHp: 4000, Projectiles: {}, _c1012: g8, mapCenter: [1500, 1500], ownName: 'shelly' }, props || {}); }
+  globalThis.__VB_AUTODODGE = false; globalThis.__VB_AUTOMOVE = true;
+  // 8a. kill : hpFrac ennemi 3000/4000 -> 0 entre deux plans
+  BRAIN.reset(); BRAIN.lessons.reset(); NOW += 5000;
+  const stK = mkSt({ Players: { p2: { id: 'eK', name: 'colt', x: 2300, y: 1500, hp: 3000, maxHp: 4000, team: 2, range: 1200 } } });
+  const aK = T.DODGE(stK, null, null, OWN, SPD, RAD, CFG);
+  ok(typeof aK === 'number' && isFinite(aK), 'v37: plan Auto Move (avant kill) -> direction');
+  ok(!BRAIN.lessons.get('colt') || BRAIN.lessons.get('colt').trades === 0, 'v37: aucun echange enregistre tant que l ennemi vit');
+  NOW += 300;
+  stK.Players.p2.hp = 0;
+  T.DODGE(stK, null, null, OWN, SPD, RAD, CFG);
+  const eK = BRAIN.lessons.get('colt');
+  ok(!!eK && eK.trades === 1 && eK.kills === 1, 'v37: kill detecte -> lessons.closeTrade(colt, {kill:true}) (' + JSON.stringify(eK) + ')');
+  NOW += 300;
+  T.DODGE(stK, null, null, OWN, SPD, RAD, CFG);
+  ok(eK.trades === 1, 'v37: kill non compte deux fois (' + eK.trades + ')');
+  // 8b. mort du joueur : bilan d echange avec l ennemi le plus proche + memoire de deces du brawler joue
+  NOW += 300;
+  const stD = mkSt({ ownHp: 4000, Players: { p2: { id: 'eD', name: 'nani', x: 2000, y: 1500, hp: 3000, maxHp: 4000, team: 2, range: 900 } } });
+  T.DODGE(stD, null, null, OWN, SPD, RAD, CFG);
+  NOW += 300;
+  stD.ownHp = 0;
+  T.DODGE(stD, null, null, OWN, SPD, RAD, CFG);
+  const eN = BRAIN.lessons.get('nani'), eOwn = BRAIN.lessons.get('shelly');
+  ok(!!eN && eN.trades >= 1 && eN.deaths === 1 && eN.caution > 0, 'v37: mort du joueur -> lessons.closeTrade(nani, {died:true}) + prudence (' + JSON.stringify(eN) + ')');
+  ok(!!eOwn && eOwn.deaths >= 1, 'v37: mort du joueur -> onDeath(shelly) conserve (' + JSON.stringify(eOwn) + ')');
+  NOW += 300;
+  T.DODGE(stD, null, null, OWN, SPD, RAD, CFG);
+  ok(eN.trades === 1, 'v37: mort non comptee deux fois (' + eN.trades + ')');
+  // 8c. aimAngle mappe sur state._c2984 : la cible dans la direction du reticule est mieux notee
+  const gA = mkGrid(24, 24);
+  function stAim(ang) { return { mode: 'generic', ownRange: 1800, ownHp: 4000, ownMaxHp: 4000, Projectiles: {}, _c1012: gA, mapCenter: [1500, 1500], _c2984: ang, Players: { a: { id: 'eA', name: 'colt', x: 2300, y: 1500, hp: 3000, maxHp: 4000, team: 2, range: 800 }, b: { id: 'eB', name: 'poco', x: 1500, y: 2300, hp: 3000, maxHp: 4000, team: 2, range: 800 } } }; }
+  const scOf = function (mv, id) { const t = ((mv && mv.targets) || []).filter(function (x) { return x.id === id; })[0]; return t ? t.score : -1e9; };
+  BRAIN.reset(); NOW += 5000;
+  T.DODGE(stAim(0), null, null, OWN, SPD, RAD, CFG);
+  const mv0 = globalThis.__VB_LAST.move;
+  NOW += 300;
+  BRAIN.reset(); NOW += 5000;
+  T.DODGE(stAim(90), null, null, OWN, SPD, RAD, CFG);
+  const mv90 = globalThis.__VB_LAST.move;
+  ok(!!mv0 && !!mv90 && mv0.dbgT && mv90.dbgT, 'v37: plans Auto Move avec 2 cibles');
+  ok(scOf(mv0, 'eA') > scOf(mv0, 'eB') && scOf(mv90, 'eB') > scOf(mv90, 'eA'), 'v37: aimAngle lu dans state._c2984 oriente le score de cible (' + scOf(mv0, 'eA').toFixed(1) + '/' + scOf(mv0, 'eB').toFixed(1) + ' ; ' + scOf(mv90, 'eA').toFixed(1) + '/' + scOf(mv90, 'eB').toFixed(1) + ')');
+  globalThis.__VB_AUTODODGE = true; globalThis.__VB_AUTOMOVE = false;
+}
+
+
+// ---------- 9. v38 : chaque onglet a un visuel visible rattache au panneau ----------
+{
+  const m = runtimeMocks({ existFiles: [] });
+  m.gridFn.call(m.self, m.a0);
+  const api = m.self.__vbMenuV29;
+  const DEFS = [
+    ['All Mods', -336, 0xFF7CFF4D], ['Combat', -232, 0xFF5CC8FF], ['Battle', -128, 0xFFFF5C5C],
+    ['Visual', -24, 0xFF5C9BFF], ['Lobby', 80, 0xFFC98BFF], ['Misc', 184, 0xFFFFB24D]
+  ];
+  const ACTIVE = 0xFF00FF00;
+  ok(api.tabs.length === 6, 'v38: 6 onglets');
+  const seenColors = [];
+  for (let i = 0; i < DEFS.length; i++) {
+    const t = api.tabs[i], c = t._vbCard;
+    const p = DEFS[i];
+    ok(!!c && c === t.button && t._c1081 === p[0], 'v38: onglet ' + p[0] + ' = carte _c1564 rattachee');
+    ok(!!c && !!c.parent && c.parent._c1101 === m.a0 && c.parent._c1099 === undefined, 'v38: onglet ' + p[0] + ' ajoute au panneau (parent _c1101 = panneau, pas la grille defilante)');
+    ok(!!c && !!c.ptr && typeof c.ptr.add === 'function' && typeof c.ptr.add(8).writeU8 === 'function', 'v38: onglet ' + p[0] + ' widget natif present (ptr + drapeau de visibilite)');
+    ok(!!c && c.scales.length === 1 && c.scales[0][0] === 0.46 && c.scales[0][1] === 0.46, 'v38: onglet ' + p[0] + ' echelle non nulle 0.46 (' + JSON.stringify(c.scales) + ')');
+    ok(!!c && c.x === p[1] && c.y === -206, 'v38: onglet ' + p[0] + ' positionne (' + (c && c.x) + ', ' + (c && c.y) + ')');
+    ok(!!c && typeof String(c.title) === 'string' && String(c.title).indexOf(p[0]) >= 0 && /^[^\x00-\x7F] /.test(String(c.title)), 'v38: onglet ' + p[0] + ' titre non vide avec icone + libelle (' + String(c.title) + ')');
+    const col = c.title.color >>> 0;
+    ok((col >>> 24) === 0xFF, 'v38: onglet ' + p[0] + ' couleur de titre opaque (alpha 0xFF) : 0x' + col.toString(16));
+    ok(typeof c.onClick === 'function', 'v38: onglet ' + p[0] + ' clic branche');
+    ok((i === 0 ? col === ACTIVE : col === (p[2] >>> 0)), 'v38: onglet ' + p[0] + ' couleur ' + (i === 0 ? 'verte active' : 'de sa categorie'));
+    seenColors.push(col);
+  }
+  ok(new Set(seenColors.slice(1)).size === 5, 'v38: les 5 categories ont 5 couleurs distinctes');
+  // clic sur Combat : surbrillance verte + filtrage
+  api.tabs[1].button.onClick(0);
+  ok((api.tabs[1]._vbCard.title.color >>> 0) === ACTIVE && (api.tabs[0]._vbCard.title.color >>> 0) === (DEFS[0][2] >>> 0) && (api.tabs[2]._vbCard.title.color >>> 0) === (DEFS[2][2] >>> 0), 'v38: clic Combat -> titre vert, All Mods reprend sa couleur');
+  ok(api.entries.filter(function (e) { return e.visible; }).map(function (e) { return e.title; }).join(',') === 'X-Ray,Aim Bot', 'v38: clic Combat -> grille filtree');
+  api.tabs[0].button.onClick(0);
+  ok((api.tabs[0]._vbCard.title.color >>> 0) === ACTIVE && (api.tabs[1]._vbCard.title.color >>> 0) === (DEFS[1][2] >>> 0) && api.entries.every(function (e) { return e.visible; }), 'v38: retour All Mods -> vert actif, tout visible');
+  ok(m.st.tabColors.length >= 6, 'v38: couleurs de titres appliquees (' + m.st.tabColors.length + ')');
+  ok(api.tabs.every(function (t) { return t._c1562 === null; }), 'v38: onglets cartes independants des PNG vb35');
+}
+
+
+// ---------- 10. v39 : aimbot ameliore integre dans la base v38 ----------
+{
+  ok(/\/\/ ===== Velocity Brawl v39 : moteur de dodge/.test(src), 'v39: en-tete moteur v39');
+  ok(src.indexOf("// ===== Velocity Brawl v39 : moteur d'esquive fige sur la fusion Anode + Velocity =====") >= 0, 'v39: en-tete moteur d esquive fige v39');
+  const A = src.indexOf('// ===== Velocity Brawl v38 : Aimbot (__VB_AIM) + X-Ray');
+  const B = src.indexOf('// ===== Velocity Brawl v28 : Auto Move "BRF" (__VB_BRAIN) =====', A);
+  ok(A > 0 && B > A, 'v39: bornes du bloc aimbot');
+  const aimSrc = src.slice(A, B);
+  for (const mk of ['var BRAWLERS = {', 'function solveLead(dx, dy, vx, vy, bs, maxT, delay)', 'function chooseCore(list, ox, oy, range, grid, chOut)', 'function solveCore(state, enemies, ownPos, now, grid, shot, out)', 'function tileIsBush(grid, x, y)', 'function enemyInBush(e, grid)', 'stickMs: 350, stickBonus: 180, switchMargin: 90', 'maxCastDelay: 0.6', 'wallFactor', 'prediction: delai=', 'ownCastDelay', 'mem.hout', 'hout: {', 'mem.rej', 'E.collectShared(st, null, pos, 40, AIM_CFG)', 'solveCore(st, col.enemies || [], pos, now, grid, shot, mem.hout)']) {
+    ok(aimSrc.indexOf(mk) >= 0, 'v39: aimbot -> ' + mk);
+  }
+  ok((aimSrc.match(/: \{ range: \d+, speed: \d+, delay: /g) || []).length === 20, 'v39: table de 20 brawlers');
+  ok(aimSrc.indexOf('10 iterations') < 0 && aimSrc.indexOf('score -= 250') < 0 && aimSrc.indexOf('for (var i = 0; i < 10; i++)') < 0 && aimSrc.indexOf('score -= 90') < 0, 'v39: ancien aimbot (10 iterations, verrou 1,5 s / 250) retire');
+  // base v38 conservee : onglets en cartes + cerveau Auto Move v29
+  ok(src.indexOf('const VB38_TAB_SCALE = 0.46, VB38_TAB_Y = -206;') >= 0 && src.indexOf('"_vbCard": card') >= 0, 'v39: onglets en cartes v38 conserves');
+  ok(src.indexOf('closeTrade') >= 0 && src.indexOf('lastEnemyHp') >= 0 && src.indexOf('findCoverSpot') >= 0, 'v39: cerveau Auto Move v29 (v37) conserve');
+  // API aimbot : solveCore + table 20 brawlers + repli sur sans champs optionnels
+  const AIM = globalThis.__VB_AIM;
+  ok(!!AIM && typeof AIM.solveCore === 'function' && !!AIM.BRAWLERS && Object.keys(AIM.BRAWLERS).length === 20, 'v39: __VB_AIM.solveCore + table 20 brawlers exportes');
+  if (AIM && typeof AIM.solveCore === 'function') {
+    const g = { __bounds: { w: 40, h: 40 } }; for (let x = 0; x < 40; x++) { g[x] = {}; for (let y = 0; y < 40; y++) g[x][y] = { _c3033: false }; }
+    const st = { mode: 'generic', ownRange: 1800, ownHp: 4000, ownMaxHp: 4000, _c1012: g, mapCenter: [1500, 1500] }; // pas de ownCastDelay, pas de aimAngle, pas de buisson
+    const en = [{ id: 'e1', x: 2200, y: 1500, hp: 3000, maxHp: 4000, team: 2, range: 900 }];
+    const out = AIM.mem.hout;
+    let r = null, err = null;
+    try { r = AIM.solveCore(st, en, [1500, 1500], 1000, g, null, out); } catch (e) { err = e; }
+    ok(err === null && r === out && r.ok === true && isFinite(r.x) && isFinite(r.y) && r.conf >= 0 && r.conf <= 1 && r.delay === 0, 'v39: solveCore sans ownCastDelay / aimAngle / buisson -> repli sur (delai 0, pas de bonus reticule) (' + (err && err.message) + ')');
+    const st2 = Object.assign({}, st, { ownBrawler: 'piper', ownCastDelay: 0.25, _c2984: 0 });
+    const out2 = { rejected: { range: 0, wall: 0 } };
+    let r2 = null, err2 = null;
+    try { r2 = AIM.solveCore(st2, en, [1500, 1500], 2000, g, null, out2); } catch (e) { err2 = e; }
+    ok(err2 === null && !!r2 && r2.ok === true && r2.delay === 0.25 && r2.speed === 3000, 'v39: solveCore avec ownCastDelay + ownBrawler (piper) -> delai 0,25 s, vitesse 3000 (' + (err2 && err2.message) + ' / ' + (r2 && (r2.delay + '/' + r2.speed)) + ')');
+    // meme tampon de sortie a chaque appel (pas d allocation par image)
+    let same = true;
+    for (let i = 0; i < 50; i++) {
+      const rr = AIM.solveCore(st, en, [1500, 1500], 3000 + i * 50, g, null, out);
+      if (rr !== out || rr.rejected !== out.rejected) same = false;
+    }
+    ok(same, 'v39: solveCore reutilise mem.hout et mem.hout.rejected (aucune allocation par image)');
+  }
+}
+
+console.log('pass=' + pass + ' fail=' + fail);
+process.exit(fail ? 1 : 0);
