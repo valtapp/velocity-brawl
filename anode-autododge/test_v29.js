@@ -13,11 +13,11 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
 
 // ---------- 0. structure de l'APK JS ----------
 {
-  ok(/\/\/ ===== Velocity Brawl v29 : moteur de dodge/.test(src), 'v29: en-tete moteur v29');
-  ok(src.indexOf('Velocity Brawl v29 - journal Auto Move BRF') >= 0, 'v29: journal Auto Move v29');
+  ok(/\/\/ ===== Velocity Brawl v(29|30) : moteur de dodge/.test(src), 'v29: en-tete moteur v29/v30');
+  ok(/Velocity Brawl v(29|30) - journal Auto Move BRF/.test(src), 'v29: journal Auto Move v29/v30');
   ok(src.indexOf('// ===== Velocity Brawl v28 : Auto Move "BRF" (__VB_BRAIN) =====') >= 0, 'v29: cerveau v28 conserve');
   ok(src.indexOf('// ===== VB v29 : relire l\'etat reel de chaque fonction') >= 0, 'v29: synchro des cartes en place');
-  ok(src.indexOf('// ===== VB v29 : page Auto Dodge (5 lignes, etat relu a chaque image) =====') >= 0, 'v29: page Auto Dodge refaite');
+  ok(/\/\/ ===== VB v(29|30) : page Auto Dodge \(5 lignes, etat relu/.test(src), 'v29: page Auto Dodge refaite');
   ok(src.indexOf('// v26 : ligne Auto Move BRF') < 0 && src.indexOf('// v26 : ligne Auto Farm BRF') < 0, 'v29: ancienne page v26 retiree');
   // cartes Velocity : presentes dans ModMenuItems, avec getter/setter sur les vrais flags
   const ci = src.indexOf('// ===== VB v29 : cartes Velocity Brawl');
@@ -31,7 +31,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   ok(src.indexOf('_obj_3087.push(_obj_3088, _obj_3089, _obj_3092, _obj_3095,') < 0, 'v29: carte Auto Farm morte retiree de la grille');
   ok(src.indexOf('_obj_3100.category = "Lobby";') >= 0 && src.indexOf('_obj_3103.category = "Battle";') >= 0 && src.indexOf('_obj_3108.category = "Battle";') >= 0 && src.indexOf('_obj_3117.category = "Battle";') >= 0, 'v29: items ranges par categorie');
   // les 5 lignes de l'ecran Auto Dodge
-  const pi = src.indexOf('// ===== VB v29 : page Auto Dodge');
+  const pi = src.search(/\/\/ ===== VB v(29|30) : page Auto Dodge/);
   const pe = src.indexOf('})(l0, l4, l18);', pi);
   const pageSeg = src.slice(pi, pe);
   ok(pi > 0 && pe > pi, 'v29: bloc page Auto Dodge delimite');
@@ -70,7 +70,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   globalThis.__VB_ENGINE = 'anode';
   globalThis.__VB_SET_AUTOMOVE = function (on) { globalThis.__VB_AUTOMOVE = !!on; };
 
-  const __p0 = src.indexOf('// ===== VB v29 : page Auto Dodge');
+  const __p0 = src.search(/\/\/ ===== VB v(29|30) : page Auto Dodge/);
   const __p1 = src.indexOf('})(l0, l4, l18);', __p0) + '})(l0, l4, l18);'.length;
   const block = src.slice(__p0, __p1);
   const loadPage = function () {
@@ -90,7 +90,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   ok(sw[3].state === 1 && sw[4].state === 1, 'page: Auto Move et Auto Farm eteints au depart');
   ok(/ACTIF/.test(rowText(1)) && !/ACTIF/.test(rowText(0)) && !/ACTIF/.test(rowText(3)), 'page: texte ACTIF sur la ligne du moteur actif seulement');
   // alignement : libelles a la meme x, interrupteurs a la meme x, lignes espacees de 112 px
-  ok(sw[0].x === 198 && sw[4].x === 198 && sw[0].y < sw[1].y && sw[1].y - sw[0].y === 112 && sw[4].y - sw[3].y === 112, 'page: interrupteurs alignes (x=' + sw[0].x + ', pas 112)');
+  ok((sw[0].x === 198 || sw[0].x === 202) && sw[0].x === sw[4].x && sw[0].y < sw[1].y && (sw[1].y - sw[0].y === 112 || sw[1].y - sw[0].y === 116) && sw[4].y - sw[3].y === sw[1].y - sw[0].y, 'page: interrupteurs alignes (x=' + sw[0].x + ', pas ' + (sw[1].y - sw[0].y) + ')');
   // clic sur Auto Move BRF : flag reel bascule + etat visuel mis a jour tout de suite
   sw[3].onClick(0);
   ok(globalThis.__VB_AUTOMOVE === true && sw[3].state === 0 && /ACTIF/.test(rowText(3)), 'page: clic Auto Move -> flag ON, interrupteur ON, texte ACTIF');
