@@ -59,6 +59,15 @@ def main():
     template, js_path, dst = sys.argv[1:4]
     extra_dir = os.environ.get("EXTRA_ASSETS", "")
     extra_prefix = os.environ.get("EXTRA_PREFIX", "assets/taleFiles/vb31")
+    # images a injecter : si le nom existe deja dans le template (ex. images de base taleFiles/<hash>.png),
+    # l entree est REMPLACEE (pas de doublon dans l APK) ; sinon elle est ajoutee a la fin.
+    extra_files = {}
+    if extra_dir and os.path.isdir(extra_dir):
+        for fn in sorted(os.listdir(extra_dir)):
+            if fn.lower().endswith(".png"):
+                nm = (extra_prefix.rstrip("/") + "/" + fn).encode("utf-8")
+                with open(os.path.join(extra_dir, fn), "rb") as f:
+                    extra_files[nm] = f.read()
     with open(js_path, "rb") as f:
         js = f.read()
     js_crc = zlib.crc32(js) & 0xFFFFFFFF
@@ -114,6 +123,20 @@ def main():
             new_cd.append(dict(e, flags=flags, method=method, crc=crc, csize=cs, usize=us, cdx=b"", lo=hdr_start))
             continue
 
+        if nm in extra_files:
+            data = extra_files.pop(nm)
+            replaced += 1
+            crc = zlib.crc32(data) & 0xFFFFFFFF
+            flags = e["flags"] & ~0x8
+            pad = align_pad(pos, 30 + len(nm), 0, ALIGN_DEFAULT)
+            extra = b"\x00" * pad
+            w(struct.pack("<4sHHHHHIIIHH", b"PK\x03\x04", e["vn"], flags, 0, e["time"], e["date"], crc, len(data), len(data), len(nm), len(extra)))
+            w(nm)
+            w(extra)
+            w(data)
+            new_cd.append(dict(e, flags=flags, method=0, crc=crc, csize=len(data), usize=len(data), cdx=b"", lo=hdr_start))
+            continue
+
         # entree inchangee : copie brute des donnees
         lext_keep = lext
         if e["method"] == 0:
@@ -141,15 +164,10 @@ def main():
     if not seen_js:
         raise SystemExit("entree JS absente du template")
 
-    # images supplementaires (optionnel)
+    # images supplementaires (optionnel) : seulement celles qui n ont pas remplace une entree existante
     added = 0
-    if extra_dir and os.path.isdir(extra_dir):
-        for fn in sorted(os.listdir(extra_dir)):
-            if not fn.lower().endswith(".png"):
-                continue
-            nm = (extra_prefix.rstrip("/") + "/" + fn).encode("utf-8")
-            with open(os.path.join(extra_dir, fn), "rb") as f:
-                data = f.read()
+    if extra_files:
+        for nm, data in extra_files.items():
             hdr_start = pos
             pad = align_pad(pos, 30 + len(nm), 0, ALIGN_DEFAULT)
             extra = b"\x00" * pad

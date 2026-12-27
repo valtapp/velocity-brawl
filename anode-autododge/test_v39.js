@@ -14,8 +14,8 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
 
 // ---------- 0. structure du JS ----------
 {
-  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[01]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/.test(src), 'v36: en-tete moteur fige v36/v37');
-  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[01]) : moteur de dodge/.test(src), 'v36: en-tete moteur v36/v37');
+  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[012]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/.test(src), 'v36: en-tete moteur fige v36/v37');
+  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[012]) : moteur de dodge/.test(src), 'v36: en-tete moteur v36/v37');
   ok(src.indexOf('var __VB_TUNE = { moveMs: 50, scanMs: 30, learnMs: 400, xrayMs: 250, light: false };') >= 0, 'v34: cadences __VB_TUNE conservees');
   ok(src.indexOf('v34 : plan Auto Move recalcule au plus toutes les moveMs') >= 0 && src.indexOf('v34 : empreinte en cache par objet grille') >= 0, 'v34: perf conservee');
   ok(src.indexOf('// ===== VB v36 : veilleur d\'interface allege') >= 0, 'v34: veilleur allege conserve');
@@ -37,7 +37,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
   ok(src.indexOf('// VB v36 : page Auto Dodge supprimee') >= 0, 'v36: marqueur page supprimee');
   // images vb35 : plus de cles dans la table d images du mod (TaleAssets ne les connait pas au runtime)
   ok(src.indexOf('_obj_969["vb35_') < 0 && src.indexOf('_obj_969.vb35_') < 0, 'v36: plus aucune cle vb35 dans _obj_969 / TaleAssets');
-  ok(/\.tale_extract_done_v(?:35|41)/.test(src), 'v36/v41: sentinelle d extraction des images (vb35 ou _v41) conservee');
+  ok(/\.tale_extract_done_v(?:35|4[12])/.test(src), 'v36/v41: sentinelle d extraction des images (vb35 ou _v41) conservee');
   // grille : repli sur + chemins directs
   const gs0 = src.indexOf('  function fn_createModMenuCategories_0x701b4735ba90(a0) {');
   const ge0 = src.indexOf('\n  function fn_b4733e460() {', gs0);
@@ -93,7 +93,7 @@ function ok(c, msg) { if (c) pass++; else { fail++; console.log('FAIL: ' + msg);
     close() { globalThis.__FILES[this.p] = this.t; }
   };
   globalThis.Config = { configPath: 'C:/test/save/configp.config' };
-  const a = src.search(/\/\/ ===== Velocity Brawl v(?:3[789]|4[01]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/);
+  const a = src.search(/\/\/ ===== Velocity Brawl v(?:3[789]|4[012]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/);
   const b = src.indexOf('\n})();', a) + '\n})();'.length;
   ok(a > 0 && b > a, 'moteur: bloc fige v36 present');
   const runBlock = function () { new Function(src.slice(a, b))(); };
@@ -452,7 +452,7 @@ function runtimeMocks(opts) {
     };
   };
   delete globalThis.__VB_ENGINE; delete globalThis.__VB_DEBUG;
-  const m = src.match(/\/\/ ===== Velocity Brawl v(?:3[789]|4[01]) : moteur de dodge/);
+  const m = src.match(/\/\/ ===== Velocity Brawl v(?:3[789]|4[012]) : moteur de dodge/);
   if (!m) throw new Error('bloc moteur v36/v37 introuvable');
   new Function(src.slice(m.index) + '\n//# sourceURL=engine_v36.js')();
   const T = globalThis.__VB_TEST, BRAIN = globalThis.__VB_BRAIN;
@@ -480,7 +480,7 @@ function runtimeMocks(opts) {
 
 // ---------- 6. v37 : structure (extraction autonome des onglets, cerveau v29, moteur d'esquive v37) ----------
 {
-  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[01]) : moteur de dodge/.test(src), 'v37: en-tete moteur v37');
+  ok(/\/\/ ===== Velocity Brawl v(?:3[789]|4[012]) : moteur de dodge/.test(src), 'v37: en-tete moteur v37');
   ok(src.indexOf('Velocity Brawl v37 - journal Auto Move') >= 0, 'v37: journal v37');
   const gs6 = src.indexOf('  function fn_createModMenuCategories_0x701b4735ba90(a0) {');
   const ge6 = src.indexOf('\n  function fn_b4733e460() {', gs6);
@@ -695,8 +695,8 @@ function runtimeMocks(opts) {
 
 // ---------- 10. v39 : aimbot ameliore integre dans la base v38 ----------
 {
-  ok(/\/\/ ===== Velocity Brawl v(?:39|4[01]) : moteur de dodge/.test(src), 'v39: en-tete moteur v39/v4x');
-  ok(/\/\/ ===== Velocity Brawl v(?:39|4[01]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/.test(src), 'v39: en-tete moteur d esquive fige v39/v4x');
+  ok(/\/\/ ===== Velocity Brawl v(?:39|4[012]) : moteur de dodge/.test(src), 'v39: en-tete moteur v39/v4x');
+  ok(/\/\/ ===== Velocity Brawl v(?:39|4[012]) : moteur d'esquive fige sur la fusion Anode \+ Velocity =====/.test(src), 'v39: en-tete moteur d esquive fige v39/v4x');
   const A = src.indexOf('// ===== Velocity Brawl v38 : Aimbot (__VB_AIM) + X-Ray');
   const B = src.indexOf('// ===== Velocity Brawl v28 : Auto Move "BRF" (__VB_BRAIN) =====', A);
   ok(A > 0 && B > A, 'v39: bornes du bloc aimbot');
