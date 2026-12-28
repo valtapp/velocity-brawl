@@ -290,11 +290,13 @@ function angDiff(a, b) { return Math.abs(((a - b + 540) % 360) - 180); }
   const flat = P.getFlat(g);
   // warm-up
   for (let i = 0; i < 200; i++) P.simulate(model, flat, 1500, 1500, RAD, STEP, i * 0.01, null);
+  if (globalThis.gc) globalThis.gc();
   const h0 = process.memoryUsage().heapUsed;
   for (let i = 0; i < 5000; i++) {
     const s = P.simulate(model, flat, 1500, 1500, RAD, STEP, i * 0.01, null);
     if (s) { /* lire */ }
   }
+  if (globalThis.gc) globalThis.gc();
   const dh = process.memoryUsage().heapUsed - h0;
   ok(dh < 512 * 1024, 'Allocation: 5000 simulations avec tetes chercheuses sans fuite memoire (' + (dh / 1024).toFixed(1) + ' Ko)');
   // bestDirs recalcule a chaque image (Date.now avance de 10 ms pour contourner le cache)
@@ -303,12 +305,14 @@ function angDiff(a, b) { return Math.abs(((a - b + 540) % 360) - 180); }
   const st2 = mkState({ _c1012: g2, Projectiles: { b: proj(2100, 1500, 180, 1800, 1500, { damage: 900 }) } });
   const col2 = collect(st2);
   for (let i = 0; i < 100; i++) { NOW += 10; P.bestDirs(col2, g2, 1500 + (i % 3), 1500, RAD, STEP, 0, CFG, 32, null, undefined); }
+  if (globalThis.gc) globalThis.gc();
   const hb = process.memoryUsage().heapUsed;
   for (let i = 0; i < 2000; i++) {
     NOW += 10;
     const r = P.bestDirs(col2, g2, 1500 + (i % 3), 1500, RAD, STEP, 0, CFG, 32, null, undefined);
     box[0] = r.length;
   }
+  if (globalThis.gc) globalThis.gc();
   const dhb = process.memoryUsage().heapUsed - hb;
   ok(dhb < 1024 * 1024, 'Allocation: 2000 bestDirs recalcules sans forte allocation (' + (dhb / 1024).toFixed(1) + ' Ko)');
 }
