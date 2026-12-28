@@ -1,4 +1,4 @@
-// Tests Auto Move v29 (work_automove) sur le moteur assemble v37 :
+// Tests Auto Move v29 (work_automove) :
 //  - placement selon portee reelle/apprise de l'ennemi + zone de confort + hysteresis de bande ;
 //  - recul tank / corps a corps et hysteresis de recul ;
 //  - lecons par brawler (fichier save/vb_automove_lessons.json, portee observee, prudence, decroissance) ;
@@ -6,9 +6,9 @@
 //  - tir dans les buissons (hasClearShot) et score de cible continu (reticule) ;
 //  - objectifs de mode (gemmes, ballon, tenue de zone) ;
 //  - caches / cadence (pas de recherche de spot a chaque plan).
-// Usage : node test_automove.js [js/engine_v37.js]
+// Usage : node test_automove.js engine_v35_am.js
 const fs = require('fs');
-const src = fs.readFileSync(process.argv[2] || 'js/engine_v37.js', 'utf8').replace(/\r\n/g, '\n');
+const src = fs.readFileSync(process.argv[2] || 'engine_v35_am.js', 'utf8').replace(/\r\n/g, '\n');
 let NOW = 1700000000000;
 Date.now = () => NOW;
 let pass = 0, fail = 0;
@@ -28,7 +28,7 @@ globalThis.Config = { configPath: 'C:/test/save/configp.config', _c223: false };
 globalThis.__VB_ENGINE = 'velocity';
 const m = src.match(/\/\/ ===== Velocity Brawl v(2[7-9]|3[0-9]|4[0-9]|5[0-9]) : moteur de dodge/);
 if (!m) throw new Error('bloc moteur introuvable');
-new Function(src.slice(m.index) + '\n//# sourceURL=engine_v37.js')();
+new Function(src.slice(m.index) + '\n//# sourceURL=engine_v35_am.js')();
 const T = globalThis.__VB_TEST, BRAIN = globalThis.__VB_BRAIN;
 const OWN = [1500, 1500], SPD = 800, RAD = 40;
 const CFG = { vision: 10, alwaysDodge: true, maxAngle: 360 };
@@ -64,11 +64,13 @@ function resetAll() { BRAIN.reset(); BRAIN.lessons.reset(); globalThis.__FILES[L
   // vie pleine = poussee -> plus pres mais toujours hors de sa portee de base (+50)
   resetAll();
   p = plan(mkState({ _c1012: g, ownRange: 2400, ownHp: 4000 }), { enemies: [{ id: 'e', name: 'colt', x: 1500 + 1100, y: 1500, hpFrac: 0.8, hp: 3000, range: 1000 }] });
-  ok(Math.abs(p.dbgT.want - 1050) < 1, 'placement: poussee vie pleine -> portee ennemie + 50 (' + Math.round(p.dbgT.want) + ')');
+  // v4 : plus de poussee vers la portee ennemie : on garde notre base (0.80 x 2400 = 1920), hors de sa portee 1000
+  ok(Math.abs(p.dbgT.want - 1920) < 1 && p.dbgT.want >= 1000 + 150, 'placement: vie pleine -> notre base hors portee ennemie (' + Math.round(p.dbgT.want) + ')');
   // ennemi qui porte plus loin que nous (2400 vs nous 1200) : il faut fermer jusqu'a notre distance efficace
   resetAll();
   p = plan(mkState({ _c1012: g, ownRange: 1200 }), { enemies: [{ id: 'e', name: 'piper', x: 1500 + 700, y: 1500, hpFrac: 0.8, hp: 3000, range: 2400 }] });
-  ok(Math.round(p.dbgT.want) === 792, 'placement: ennemi longue portee -> on ferme a notre distance (66 %) (' + Math.round(p.dbgT.want) + ')');
+  // v4 : l ennemi porte plus loin (2400 > 1200) : tenir le bord de notre portee (0.92 x 1200 = 1104), ne pas coller
+  ok(Math.round(p.dbgT.want) === 1104, 'placement: ennemi longue portee -> bord de notre portee (92 %) (' + Math.round(p.dbgT.want) + ')');
   // portees qui se chevauchent : on reste hors de la portee ennemie si possible
   resetAll();
   p = plan(mkState({ _c1012: g, ownRange: 1200, ownHp: 2400 }), { enemies: [{ id: 'e', name: 'shelly', x: 1500 + 900, y: 1500, hpFrac: 0.8, hp: 3000, range: 800 }] });
@@ -85,17 +87,18 @@ function resetAll() { BRAIN.reset(); BRAIN.lessons.reset(); globalThis.__FILES[L
   resetAll();
   const st = mkState({ _c1012: g, ownRange: 1800, ownHp: 4000 });
   const mkE = (d) => ({ enemies: [{ id: 'e', name: 'colt', x: 1500 + d, y: 1500, hpFrac: 0.8, hp: 3000 }] });
-  let p = plan(st, mkE(1600)); // hors bande [1300,1580] -> FIGHT
-  ok(p.state === 'FIGHT', 'hysteresis: 1600 hors bande -> FIGHT (' + p.state + ')');
+  // v4 : colt (2400) porte plus loin que 1800 -> want = 0.92 x 1800 = 1656, bande [1516, min(0.95x1800=1710, 1796)]
+  let p = plan(st, mkE(1800)); // hors bande -> FIGHT
+  ok(p.state === 'FIGHT', 'hysteresis: 1800 hors bande -> FIGHT (' + p.state + ')');
   NOW += 50;
-  p = plan(st, mkE(1540)); // dans la bande -> KEEP
-  ok(p.state === 'KEEP', 'hysteresis: 1540 dans la bande -> KEEP (' + p.state + ')');
+  p = plan(st, mkE(1650)); // dans la bande -> KEEP
+  ok(p.state === 'KEEP', 'hysteresis: 1650 dans la bande -> KEEP (' + p.state + ')');
   NOW += 50;
-  p = plan(st, mkE(1610)); // au-dela de la bande nominale (1580) mais dans la marge d'hysteresis (1625) -> reste KEEP
-  ok(p.state === 'KEEP', 'hysteresis: 1610 dans la marge -> reste KEEP (' + p.state + ')');
+  p = plan(st, mkE(1720)); // au-dela de 1710 mais dans la marge d'hysteresis (1755) -> reste KEEP
+  ok(p.state === 'KEEP', 'hysteresis: 1720 dans la marge -> reste KEEP (' + p.state + ')');
   NOW += 50;
-  p = plan(st, mkE(1700)); // sortie franche -> FIGHT
-  ok(p.state === 'FIGHT', 'hysteresis: 1700 hors marge -> FIGHT (' + p.state + ')');
+  p = plan(st, mkE(1820)); // sortie franche -> FIGHT
+  ok(p.state === 'FIGHT', 'hysteresis: 1820 hors marge -> FIGHT (' + p.state + ')');
 }
 
 // ---------- 3. recul tank + hysteresis de recul ----------

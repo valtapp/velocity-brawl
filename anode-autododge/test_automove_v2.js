@@ -125,17 +125,19 @@ function resetAll() { BRAIN.reset(); BRAIN.lessons.reset(); globalThis.__FILES[L
   p = plan(mkState({ _c1012: g, ownRange: 1200, ownHp: 4000 }), eNoR(900));
   const wantShort = p.dbgT.want;
   ok(Math.abs(wantLong - 0.80 * 2400) < 1 && wantLong <= 0.92 * 2400, 'espacement: longue portee garde ses distances (' + Math.round(wantLong) + ')');
-  ok(Math.abs(wantShort - 0.66 * 1200) < 1 && wantShort <= 0.92 * 1200, 'espacement: portee moyenne colle davantage (' + Math.round(wantShort) + ')');
+  // v4 : face a un colt (2400) qui porte plus loin que nos 1200, on tient le bord de notre portee (92 %) au lieu de coller a 66 %
+  ok(Math.abs(wantShort - 0.92 * 1200) < 1 && wantShort <= 0.92 * 1200, 'espacement: vs tireur plus long, bord de notre portee (' + Math.round(wantShort) + ')');
   ok(wantLong > wantShort, 'espacement: terme different par classe de brawler');
   // dans la bande : option Rester ici (cout negatif) gagne
   resetAll();
   const st = mkState({ _c1012: g, ownRange: 1800, ownHp: 4000 });
-  p = plan(st, eColt(1050)); // want = 1050 (portee 1000 + 50, vie pleine), ligne de vue libre
-  ok(p.dbgT && Math.abs(p.dbgT.want - 1050) < 1, 'espacement: distance voulue = portee ennemie + 50 (' + (p.dbgT ? Math.round(p.dbgT.want) : -1) + ')');
+  // v4 : plus de poussee a portee ennemie + 50 : on garde notre distance de base (0.80 x 1800 = 1440), hors de sa portee 1000
+  p = plan(st, eColt(1440));
+  ok(p.dbgT && Math.abs(p.dbgT.want - 1440) < 1, 'espacement: distance voulue = notre base hors portee ennemie (' + (p.dbgT ? Math.round(p.dbgT.want) : -1) + ')');
   ok(p.decision.kind === 'stay' && p.decision.cost <= 0, 'espacement: bien place -> Rester ici, cout negatif (' + p.decision.kind + ' ' + p.decision.cost + ')');
   // hors bande (trop loin) : Rester ici perd contre approcher
   resetAll();
-  p = plan(st, eColt(1600));
+  p = plan(st, eColt(1800));
   ok(p.decision.kind !== 'stay', 'espacement: hors bande -> quitter la position (' + p.decision.kind + ')');
 }
 

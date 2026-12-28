@@ -75,22 +75,25 @@ function resetAll() { BRAIN.reset(); BRAIN.lessons.reset(); globalThis.__FILES[L
   ok(pSniper.dbgT.want > pTank.dbgT.want + 1000, 'joueur: distances tenues differentes sniper (' + Math.round(pSniper.dbgT.want) + ') vs tank (' + Math.round(pTank.dbgT.want) + ')');
   // shotgun joue (shelly) : plus pres qu un tireur moyen (colt)
   resetAll();
-  const pShot = plan(mkState({ _c1012: g, ownName: 'shelly', ownRange: 1500, ownHp: 4000 }), { enemies: [{ id: 'e2', name: 'colt', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000 }] });
+  // v4 : portee ennemie declaree egale (1500) pour comparer les classes sans que l adversaire porte plus loin
+  const pShot = plan(mkState({ _c1012: g, ownName: 'shelly', ownRange: 1500, ownHp: 4000 }), { enemies: [{ id: 'e2', name: 'colt', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000, range: 1500 }] });
   resetAll();
-  const pMid = plan(mkState({ _c1012: g, ownName: 'colt', ownRange: 1500, ownHp: 4000 }), { enemies: [{ id: 'e2', name: 'colt', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000 }] });
+  const pMid = plan(mkState({ _c1012: g, ownName: 'colt', ownRange: 1500, ownHp: 4000 }), { enemies: [{ id: 'e2', name: 'colt', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000, range: 1500 }] });
   ok(pShot.ownCls === 'short' && pMid.ownCls === 'mid' && pShot.dbgT.want < pMid.dbgT.want,
     'joueur: shotgun colle plus qu un tireur moyen (' + Math.round(pShot.dbgT.want) + ' < ' + Math.round(pMid.dbgT.want) + ')');
   // propre vie basse : distance legerement plus grande
   resetAll();
-  const pHpHigh = plan(mkState({ _c1012: g, ownName: 'colt', ownRange: 1800, ownHp: 4000, ownMaxHp: 4000 }), { enemies: [{ id: 'e3', name: 'piper', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000 }] });
+  // v4 : ennemi shelly (1500) avec propre portee 2400 : la marge de vie basse n est plus ecretee par le bord de portee
+  const pHpHigh = plan(mkState({ _c1012: g, ownName: 'colt', ownRange: 2400, ownHp: 4000, ownMaxHp: 4000 }), { enemies: [{ id: 'e3', name: 'shelly', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000 }] });
   resetAll();
-  const pHpLow = plan(mkState({ _c1012: g, ownName: 'colt', ownRange: 1800, ownHp: 1200, ownMaxHp: 4000 }), { enemies: [{ id: 'e3', name: 'piper', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000 }] });
+  const pHpLow = plan(mkState({ _c1012: g, ownName: 'colt', ownRange: 2400, ownHp: 1200, ownMaxHp: 4000 }), { enemies: [{ id: 'e3', name: 'shelly', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000 }] });
   ok(pHpLow.dbgT.want >= pHpHigh.dbgT.want + 100, 'joueur: vie basse -> un peu plus de distance (' + Math.round(pHpHigh.dbgT.want) + ' -> ' + Math.round(pHpLow.dbgT.want) + ')');
   // vitesse : plus rapide -> legerement plus pres
   resetAll();
-  const pSlow = plan(mkState({ _c1012: g, ownRange: 1800, ownHp: 4000 }), { enemies: [{ id: 'e4', name: 'colt', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000 }] }, OWN, 700, RAD);
+  // v4 : ennemi de portee 1000 < propre portee 2400 : la distance de base (non ecretee) suit la vitesse
+  const pSlow = plan(mkState({ _c1012: g, ownRange: 2400, ownHp: 4000 }), { enemies: [{ id: 'e4', name: 'colt', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000, range: 1000 }] }, OWN, 700, RAD);
   resetAll();
-  const pFast = plan(mkState({ _c1012: g, ownRange: 1800, ownHp: 4000 }), { enemies: [{ id: 'e4', name: 'colt', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000 }] }, OWN, 900, RAD);
+  const pFast = plan(mkState({ _c1012: g, ownRange: 2400, ownHp: 4000 }), { enemies: [{ id: 'e4', name: 'colt', x: 2500, y: 1500, hpFrac: 0.8, hp: 3000, range: 1000 }] }, OWN, 900, RAD);
   ok(pFast.dbgT.want < pSlow.dbgT.want, 'joueur: vitesse prise en compte (' + Math.round(pSlow.dbgT.want) + ' lent vs ' + Math.round(pFast.dbgT.want) + ' rapide)');
 }
 
@@ -135,8 +138,9 @@ function resetAll() { BRAIN.reset(); BRAIN.lessons.reset(); globalThis.__FILES[L
 {
   const g = makeGrid(24, 24);
   // cible principale = colt bas en vie (tirable), tank frank sur le cote
+  // v4 : cible faible de portee 1000 (portee lue) pour que le tank reste celui qui eloigne
   const col = { enemies: [
-    { id: 'weak', name: 'colt', x: 1500 + 1000, y: 1500, hpFrac: 0.2, hp: 800 },
+    { id: 'weak', name: 'colt', x: 1500 + 1000, y: 1500, hpFrac: 0.2, hp: 800, range: 1000 },
     { id: 'tank', name: 'frank', x: 1500, y: 1500 - 600, hpFrac: 1, hp: 7000 }
   ] };
   resetAll();
@@ -214,8 +218,9 @@ function resetAll() { BRAIN.reset(); BRAIN.lessons.reset(); globalThis.__FILES[L
   // comparaison : sans memoire du tank, la distance est plus courte
   resetAll();
   const pFresh = plan(mkState({ _c1012: g, ownName: 'colt', ownRange: 1800, ownHp: 4000, mode: 'gemgrab' }), { enemies: [colt] });
-  ok(pFresh.threats === 1 && pFresh.dbgT.want < p2.dbgT.want - 100,
-    'hors vue: la memoire du tank eloigne comparé au cas sans tank (' + Math.round(pFresh.dbgT.want) + ' < ' + Math.round(p2.dbgT.want) + ')');
+  // v4 : le colt visible (2400 > 1800) impose deja le bord de portee (1656) dans les deux cas
+  ok(pFresh.threats === 1 && pFresh.dbgT.want <= p2.dbgT.want + 1,
+    'hors vue: le tank en memoire ne rapproche pas (' + Math.round(pFresh.dbgT.want) + ' <= ' + Math.round(p2.dbgT.want) + ')');
   // memoire expiree apres memMs
   NOW += 7000;
   const pExp = plan(st, { enemies: [colt] });
@@ -242,7 +247,8 @@ function resetAll() { BRAIN.reset(); BRAIN.lessons.reset(); globalThis.__FILES[L
   // meme situation sans le tank au nord : le nord peut etre choisi (pas de blocage artificiel)
   resetAll();
   const pNo = plan(mkState({ _c1012: g, ownName: 'colt', ownRange: 1800, ownHp: 4000 }), { enemies: [col.enemies[0]], items: col.items });
-  ok(pNo.decision.hits === 0 && Math.abs(Math.abs(pNo.decision.y - 1500) - 300) < 80, 'esquive: sans troisieme ennemi, ecart perpendiculaire normal (' + pNo.decision.x + ',' + pNo.decision.y + ')');
+  // v4 : le colt (table 2400 > 1800) porte plus loin -> on s eloigne de lui (x diminue) plutot que de strafer a distance fixe
+  ok(pNo.decision.hits === 0 && pNo.decision.x < 1550, 'esquive: sans troisieme ennemi, recul propre ou esquive laterale (' + pNo.decision.x + ',' + pNo.decision.y + ')');
 }
 
 console.log('pass=' + pass + ' fail=' + fail);
